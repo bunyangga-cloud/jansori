@@ -8,7 +8,7 @@ const LATER=FAST?20e3:3*36e5,MAXSEC=180;
 const UA=navigator.userAgent,ALONE=navigator.standalone===true||matchMedia('(display-mode:standalone)').matches,IOS=/iPhone|iPad/.test(UA),KAKAO=/KAKAOTALK/i.test(UA);
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition,AC=window.AudioContext||window.webkitAudioContext;
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
-const WHO={daughter:'딸',wife:'아내'},NEUN={daughter:'딸은',wife:'아내는'};   /* 앞이 자녀, 뒤가 배우자 */
+const WHO={daughter:'딸',wife:'아내'},ROLE={daughter:'자녀',wife:'배우자'},NEUN={daughter:'딸은',wife:'아내는'};   /* 앞이 자녀, 뒤가 배우자 */
 /* 사람마다 있는 영상과 탁자 색(FACE)은 people.js 에 있고, 도구/사이트-영상.py 가 만든다 */
 
 /* ===== 그림 기호 ===== */
@@ -358,13 +358,14 @@ function ask(t,fn,sound,forgot,back){
 addEventListener('keydown',e=>pinDo&&pinDo(e));
 ACT.forgot=()=>wipe('비밀번호는 찾을 수 없어요. 새로 시작하려면 지금까지의 기록을 모두 지워야 해요.');
 
-function list(n=60){
-  const a=[...M].sort((x,y)=>y.at-x.at);
-  page('쌓인 말',a.length?`<p class="sub">글을 누르면 보여요</p><ul class="list">${a.slice(0,n).map(r=>`<li><small>${when(r.at)}, ${WHO[r.who]}${r.kind?', '+r.kind:''}${r.pain?', 가장 아팠던 말':''}</small><button class="w" data-do="see" data-u="${r.uid}" aria-label="가려진 말 보기"><span>${esc(r.text||'글자로 남지 않은 말')}</span></button><button class="pl" data-do="playone" data-u="${r.uid}" aria-label="목소리 듣기">${ic('play')}</button></li>`).join('')}</ul>${a.length>n?`<button class="b o gap" data-do="more" data-n="${n+60}">더 보기</button>`:''}`:'<p class="big">아직 쌓인 말이 없어요</p><p class="sub">말을 하면 여기에 흐릿하게 쌓여요.</p>');
+function list(w=S.who,n=60){
+  const a=M.filter(r=>r.who===w).sort((x,y)=>y.at-x.at);
+  page('쌓인 말',(M.length?`<div class="tabs">${Object.keys(ROLE).map(q=>`<button data-do="list1" data-w="${q}" class="${q===w?'on':''}" aria-pressed="${q===w}">${ROLE[q]} ${M.filter(r=>r.who===q).length}개</button>`).join('')}</div>`:'')+(a.length?`<p class="sub">글을 누르면 보여요</p><ul class="list">${a.slice(0,n).map(r=>`<li><small>${when(r.at)}${r.kind?', '+r.kind:''}${r.pain?', 가장 아팠던 말':''}</small><button class="w" data-do="see" data-u="${r.uid}" aria-label="가려진 말 보기"><span>${esc(r.text||'글자로 남지 않은 말')}</span></button><button class="pl" data-do="playone" data-u="${r.uid}" aria-label="목소리 듣기">${ic('play')}</button></li>`).join('')}</ul>${a.length>n?`<button class="b o gap" data-do="more" data-w="${w}" data-n="${n+60}">더 보기</button>`:''}`:`<p class="big">${M.length?WHO[w]+'에게 한 말은 아직 없어요':'아직 쌓인 말이 없어요'}</p><p class="sub">말을 하면 여기에 흐릿하게 쌓여요.</p>`));
 }
-ACT.more=b=>{const y=pg.scrollTop;list(+b.dataset.n);pg.scrollTop=y};
+ACT.more=b=>{const y=pg.scrollTop;list(b.dataset.w,+b.dataset.n);pg.scrollTop=y};
+ACT.list1=b=>{list(b.dataset.w);pg.querySelector('.tabs .on')?.focus({preventScroll:true})};
 ACT.see=b=>{const on=b.classList.toggle('see');b.removeAttribute('aria-label');const li=b.parentElement;li.querySelector('.rm')?.remove();if(on)li.insertAdjacentHTML('beforeend',`<button class="rm" data-do="rm" data-u="${b.dataset.u}">이 말 지우기</button>`);else b.setAttribute('aria-label','가려진 말 보기')};
-ACT.rm=async b=>{if(!b.dataset.ok){b.dataset.ok=1;b.textContent='정말 지울까요? 한 번 더 누르면 지워져요';return}try{await delSay(b.dataset.u);M=M.filter(r=>r.uid!==b.dataset.u);b.closest('li').remove();if(!M.length)list()}catch{b.textContent='지우지 못했어요. 다시 눌러주세요'}};
+ACT.rm=async b=>{if(!b.dataset.ok){b.dataset.ok=1;b.textContent='정말 지울까요? 한 번 더 누르면 지워져요';return}try{await delSay(b.dataset.u);const w=M.find(r=>r.uid===b.dataset.u)?.who;M=M.filter(r=>r.uid!==b.dataset.u);b.closest('li').remove();const k=M.filter(r=>r.who===w).length,t=pg.querySelector('.tabs .on');if(t)t.textContent=ROLE[w]+' '+k+'개';if(!k)list(w)}catch{b.textContent='지우지 못했어요. 다시 눌러주세요'}};
 ACT.playone=b=>{wake();queue=[];nextHear(b.dataset.u)};
 
 function stats(w){

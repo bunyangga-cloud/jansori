@@ -95,6 +95,7 @@ h1:focus{outline:0}
 .pad button:active{background:rgba(43,26,18,.1)}
 .pad .n{font:500 16px/1 var(--ui)}
 .mid{text-align:center;text-wrap:balance}
+.plain .tabs{background:none;border-radius:0;padding:0;margin:0 0 10px;gap:22px;flex:none}.plain .tabs button{min-height:44px;font-size:17px}
 .list,.set,.bars{list-style:none;margin:0;padding:0}
 .list li{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:0 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .list small{font-size:14px;color:var(--soft)}
@@ -133,4 +134,4 @@ ol{margin:0 0 14px;padding-left:22px}ol li{padding:4px 0}
 .tel a.p,.tel a.p b,.tel a.p span{color:#fff}
 .tel a.o,.tel a.o b,.tel a.o span{color:#2b1a12}
 /* 가장 작은 아이폰: 위쪽 글자가 머리카락과 겹치므로 밝은 바탕을 깐다 */
-@media (max-height:600px){.idx>div,.tabs{background:rgba(247,241,234,.84);border-radius:12px;padding:3px 10px;margin-left:-10px}.tabs{padding:0 12px}.idx{margin-top:-6px}.idx>div{padding:1px 10px;line-height:1.35}.tabs button{min-height:40px}.idx small{margin-left:6px}}
+@media (max-height:600px){.seat:not([hidden]){background:rgba(247,241,234,.84);border-radius:12px;padding:2px 12px}.idx>div,.tabs{background:rgba(247,241,234,.84);border-radius:12px;padding:3px 10px;margin-left:-10px}.tabs{padding:0 12px}.idx{margin-top:-6px}.idx>div{padding:1px 10px;line-height:1.35}.tabs button{min-height:40px}.idx small{margin-left:6px}}
