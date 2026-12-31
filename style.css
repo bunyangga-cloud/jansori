@@ -115,6 +115,7 @@ h1:focus{outline:0}
 .list li{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:0 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .list .dh{display:block;border:0;padding:18px 0 6px}.list .dh:first-child{padding-top:6px}.list .dh+li{border-top-color:var(--ink)}
 .dh h2{font:700 16px/1.4 var(--ui);margin:0}
+.list small b{font-weight:500;color:var(--ink)}
 .list small{font-size:14px;color:var(--soft)}
 .list .w{grid-column:1;font:500 17px/1.5 var(--say);text-align:left;min-height:32px;white-space:nowrap;overflow:hidden;padding:2px 0;max-width:100%}
 .list .w.see{white-space:normal;overflow-wrap:anywhere}
@@ -135,7 +136,7 @@ h1:focus{outline:0}
 .mark{margin:20px 0 0!important;padding-top:14px;border-top:1px solid var(--line);font-size:15px;color:var(--soft)}
 .mark>p{margin:0 0 10px;font-size:15px}
 .flat{filter:none;justify-items:start;margin:2px 0 10px}.flat span{justify-content:flex-start}.flat .im{max-width:none}
-.day{gap:12px}.day i{background:#9c8475}.day .now i{background:var(--ink)}.day small{grid-column:2/-1;font-size:13px;line-height:1.3;color:var(--soft);margin-top:-6px}
+.day{gap:12px}.day li{grid-template-columns:62px 1fr 92px}.day i{background:#9c8475}.day .now i{background:var(--ink)}.day small{grid-column:2/-1;font-size:13px;line-height:1.3;color:var(--soft);margin-top:-6px}
 .lv{display:flex;align-items:center;gap:14px;margin:0 0 14px}.lv svg{width:76px;height:76px;flex:none}
 .lv b{display:block;font:600 20px/1.35 var(--say)}.lv span{font-size:15px;color:var(--soft)}
 .hh{font:700 15px/1.4 var(--ui);margin:26px 0 8px;padding-top:16px;border-top:1px solid var(--line)}
