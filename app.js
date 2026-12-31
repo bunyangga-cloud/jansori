@@ -11,7 +11,7 @@ const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const WHO={daughter:'딸',wife:'아내'},ROLE={daughter:'자녀',wife:'배우자'},NEUN={daughter:'딸은',wife:'아내는'};   /* 앞이 자녀, 뒤가 배우자 */
 /* 사람마다 있는 영상과 탁자 색(FACE)은 people.js 에 있고, 도구/사이트-영상.py 가 만든다 */
 
-const ASR=IOS||(/Macintosh/.test(UA)&&!/Chrome/.test(UA))?'애플':'구글';   /* 말을 글자로 바꿔주는 곳 */
+const ASR=IOS||(/Macintosh/.test(UA)&&!/Chrome/.test(UA))?'애플':/Edg\//.test(UA)?'마이크로소프트':'구글';   /* 말을 글자로 바꿔주는 곳 */
 
 /* ===== 그림 기호 ===== */
 const I={mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',set:'<path d="M4 8h7M17 8h3M4 16h3M13 16h7"/><circle cx="14" cy="8" r="2.6"/><circle cx="10" cy="16" r="2.6"/>',list:'<path d="M4 6h16M4 12h16M4 18h10"/>',chart:'<path d="M4 6h15M4 12h10M4 18h6"/>',play:'<path d="M8 5l11 7-11 7z"/>',pause:'<path d="M8 5v14M16 5v14"/>',stop:'<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',back:'<path d="M15 5l-7 7 7 7"/>',go:'<path d="M9 5l7 7-7 7"/>'};
@@ -79,6 +79,111 @@ function kindOf(text){
   for(const[k,r]of Object.entries(KINDS)){const n=hits(t,r)+(k==='비난·욕'?bad*2:0);if(n>top){top=n;best=k}}
   return best;
 }
+/*<말투>*/
+/* ===== 잔소리와 상처 주는 말 알아채기 ===== */
+/* 지수는 말한 시간이 아니라 말의 내용으로 오른다. 말을 마디로 자르고, 잔소리나 상처 주는 말인 마디마다 1점이다.
+   같은 말을 되풀이하면 되풀이한 만큼 오른다. 휴대폰 안의 목록으로만 하고, 아무 데도 보내지 않는다 */
+const RX=(...a)=>new RegExp(a.join('|'));
+/* 받침 없이 ㅏㅐㅓㅔㅕㅘㅙㅝ로 끝나는지: 치워, 씻어, 다녀, 와, 빼 같은 시키는 말끝 */
+const openEnd=t=>{const c=t.charCodeAt(t.length-1)-44032;return c>=0&&c<11172&&c%28===0&&[0,1,4,5,6,9,10,14].includes((c/28|0)%21)};
+const CUT=/(?:[^느]라|지마|^마|말아|지|냐|니|까|야|다|요|죠|네|걸|든가|든지|거든|잖아|구나|군|텐데|래|대)$/;
+const VERB=/(?:[해돼봐줘와둬놔워춰쳐켜꺼써껴겨려여녀혀펴져빼매떼]|[^가-힣]?어|[가-힣]어|[가-힣]아|일어나|(?:들어|나|올라|내려|돌아|걸어|갖다)가|나가)$/;
+const GLUE=/^(?:다|요|야|아|어|네|더|또|좀|가|나|와|지|래|여보|아니야?|이제야|이제와|아까|원래|노래|영어|국어|의자|나라|이라|아니라|필요|중요|학교|회사|너와|나와|거의|대체|도대체|모아|[내네니걔애얘누]가|가지|강아지|아버지|바지|휴지|먼지|반지|거지|돼지|편지|아가|우와|뭐|[그이저]걸|뭘|요새|아직|진짜야|때|후|왜|에라)$|(?:[해아어와가봐줘돼여워져써]야|엄마|아빠|얼마|설마|언니|어머니|할머니|아주머니|주머니|까지|이라|니까|(?:너|니|누구|언니|친구|동생|집|형|애|걔|자기|처)네|마다|보다|에다|에게다|한테다|이다|하고다|더니)$/;
+const NEW=/^(?:그리고|근데|그런데|그러니까|그니까|아니|아무튼|하여튼|하여간|그래도|여보|어휴|아휴|에휴|아이고|얘|야)$/;
+const AUX=/^(?:보|봐|줘|주|줬|준|줄|놔|놓|놨|두|둬|버려|버렸|버리|있|없|가지|빠|대|댔|치|와|왔|오|써|쓰|썼|갔|나가|냈|내|지지|드|달|먹여|하|했|처먹|먹었)/;
+function split(text){
+  const w=String(text).replace(/[.,!?~…"“”']+/g,' ').split(/\s+/).filter(Boolean),out=[];let c=[];const end=()=>{if(c.length)out.push(c.join(' '));c=[]};
+  w.forEach((x,i)=>{const n=w[i+1]||'';if(c.length>1&&NEW.test(x))end();c.push(x);
+    let e=(CUT.test(x)||VERB.test(x))&&!GLUE.test(x);
+    if(/(?:라|냐|자|다|으라)니(?:까|깐)$/.test(x))e=true;
+    if(/^나$/.test(x)&&/(?:냄새|짜증|화|소리|티|땀)$/.test(w[i-1]||''))e=true;else if(/^(?:자|와|가|개|빼|꺼|써|내|펴)$/.test(x)&&/(?:고|서|일찍|빨리|그만|안|못|좀|얼른|어서|먼저|집에|저리|저기|이리|이불|불)$/.test(w[i-1]||''))e=true;else if(/^(?:자|남자|여자|혼자|과자|피자|각자|부자)$/.test(x))e=false;else if(/[가-힣]자$/.test(x))e=true;
+    if(/(?:라|냐|자|다)고(?:요)?$/.test(x))e=!/^(?:했|하|한|할|그랬|그러|말|시키|시켰|잔소리|얘기|몇|내가|엄마가|아빠가|입이|생각|믿|들었|해|좀|그렇게)/.test(n);
+    if(/지$/.test(x)&&/^(?:마|말|않|못|도|는|를|좀|안)/.test(n))e=false;          /* 하지 마, 하지 않아 */
+    if(VERB.test(x)&&AUX.test(n)&&!/^(?:치워|치우|내일|내가|내일모레|주말|오늘|하루|하는|하나|대체|대답|있잖|없어서|보자|드디어|오빠)/.test(n))e=false;   /* 해 봐, 벗어 놨어 */
+    if(/[았었했뒀갔왔]다$/.test(x)&&/^(?:뭐|가|어|하|치)/.test(n))e=false;      /* 뒀다 뭐 해 */
+    if(/^해/.test(n)&&/든[가지]$/.test(x))e=false;
+    if(e)end()});
+  end();return out;
+}
+/* 듣는 사람을 깎아내리거나 탓하는 말 */
+const STING=RX('한심|지긋지긋|지겨(?:워|운)|지겹|꼴(?:도|이|보기|을|좋|값|통|에)|꼬락서니|꼬라지|쓸모없|쓸데없|밥값|밥만축|밥벌레|식충|빈대|기생|등골|빨대|백수|허세|개뿔|쥐뿔',
+ '창피|쪽팔|부끄러(?:워서|운줄|워죽)|실망|정(?:이)?(?:뚝)?떨어|정나미|정내미|오만정|그렇지뭐|그럼그렇지|그러면그렇지|그럴줄알|[네니]가그렇지|당신이그렇지|그럼그렇|말을말(?:자|아|지)|말해(?:뭐|서뭐)해|말이안통|말도섞|(?:얘기|대화)가?안통|벽(?:이랑|하고|보고)|해도(?:안돼|안되|소용)',
+ '누구?[굴를]?(?:을)?닮|뭘닮|커서(?:뭐|뭘)|뭐가?되려|뭐될|뭐가될|뭐먹고살|[네니]가(?:뭘|뭐를?|무슨)(?:알|안|할|했|잘)|[네니]까짓|[네니]깟|그까짓|주제(?:에|를|도|파악)|(?:너|니|네|당신|자기|오빠|여보|너희|너네)(?:들)?(?:때문|탓|땜에|땜|때메)',
+ '이혼|헤어지자|갈라서|갈라설|차라리|혼자(?:살았|사는게|살걸|살지)|결혼(?:을|은)?(?:잘못|후회|왜했|한게죄|한게잘못|하는게아니|안했으면|했으면안)|괜히(?:낳|결혼|만났)|(?:왜|안|못)(?:결혼했|낳)|낳지말|낳은(?:게|내가)|낳는게아니|(?:너|널|너를|당신|당신을)(?:낳고|만나고|만나서|만난)|만난게|원수|웬수|팔자야|내팔자|신세야|(?:인생|청춘|신세|젊음)(?:을|이|은|만)?(?:다)?(?:꼬|망|버|조|허비|날|낭비|바)',
+ '해준게|해준거|한게뭐|하는게(?:뭐|있|없)|할줄아는|잘하는게(?:뭐|하나|없|있)|제대로(?:하는게|하는거|된게|된거)|(?:하나|것도|거도)(?:제대로)?못|하나를?안|싹수|싸가지|싹퉁|버르장|버릇(?:이|도)?없|버릇이|말대꾸|대들|예의(?:가|라고|도)|뻔뻔|이기적|무책임|책임감(?:이|도|은)?(?:없|있)|양심(?:이|도|은)?(?:없|있)|염치|게을|게으|굼떠|느려터|굼벵|철(?:이|도|은|좀)?(?:없|들|안)',
+ '정신(?:이|을|좀|머리)?(?:차려|차리|나갔|빠졌|빠진|있는|있냐|있어|있니|없는|좀차)|정신머리|(?:생각|개념|머리)(?:이|을|은|도|가|는)?(?:이라는|라는|있는|있긴|없|좀하|안하|안쓰|하고사|나쁘|안돌|장식)|장식(?:으로|이|이야)|눈치(?:가|도|는|좀)?(?:없|챙|코치)|센스(?:가|도)?없|핑계|변명|거짓말(?:하|좀|만|이|쟁)|남탓',
+ '소용(?:이|도)?없|필요(?:가|도)?없(?:어|다|는|네)|가치(?:가|도)?없|값어치|자격(?:이|도)?(?:없|있)|안봐도|보나마나|뻔해|뻔하|뻔할|꿈도꾸|꿈깨|글렀|텄(?:다|어)|포기(?:했|한다|할래)|나이(?:가|도|는|를)?(?:몇|들어|먹|찼|값|꽉)|나잇값|그나이|[네니]나이|내일모레|서른(?:이|인|되|넘|다)|마흔',
+ '(?:기|어이)가?(?:막혀|막히|차서|차네|차다|없)|기가차|환장|복장|속(?:이|을)?(?:터|뒤집|썩|상하게)|(?:못|안)살(?:아|겠)|못해먹|돌아버|미치겠|미쳐|열불|천불|누가(?:널|너를|데려|당신|좋아|너|봐도)|아무도(?:안|너|널|당신)|데려갈|그(?:럴|렇게)(?:거면|할거면)|뭐가?(?:힘들|잘났|자랑|대단|어렵|아쉬|바쁘|좋다고|그렇게)|잘나셨|잘났|나셨|대단하(?:다|셔|십|시)|상전|퍽이나|어련|효자났|효녀(?:야|났)|효자야|잘하는짓|잘한다잘해|아주잘',
+ '하는(?:짓|꼬|꼴)|하는일이(?:없|뭐|왜|다)|질린다|질렸|질려|[그이저]모양|[그이저]따위|[그이저]딴|병이다|병이야|(?:문제|골칫)(?:야|다|가많|덩어리|거리)|돼지(?:우리|야|같|냐)?|뚱뚱|살(?:이|좀)?(?:또)?(?:쪘|쪄|찐|찌|디룩|올랐)|(?:배|뱃살|턱선|엉덩이|얼굴)(?:가|만|는|이|도)?(?:좀)?(?:나온|나왔|나와|나오|불뚝|없|사라|커|퍼|부|그게|왜)|못생|바람(?:피|났)|의심(?:스|하)|쫌생|찌질|등신|멍텅|무능|능력(?:이|도|은)?(?:없|안|되)|못나|못난|못됐|못돼|재수(?:가)?없|밉상|진상|노답|답이없|답없|구제불능|한물|투명인간|머슴|하인|종년|돈버는기계|돈벌어오는기계|현금지급기|에이티엠',
+ '(?:너|니|당신|너랑|너하고|당신이랑|당신하고)(?:같은|랑은|랑못|이랑은)|(?:당신|[네니]|너희|너네|자기)(?:네)?(?:집안|집구석|집식구|식구|부모)|(?:건|사람은|게|사람이|놈은)(?:다|바로)?(?:너|당신|니|네)(?:야|이야|잖|네|다|이다)|들을(?:가치|필요)|듣기(?:도)?싫|(?:얼굴|꼴|목소리|쳐다)(?:도|보기도|보는것도)?(?:보기)?(?:도)?싫|너무(?:한거|한다|하네|해진|하는거|하잖|했)|관심(?:이|도|은|이라도)?(?:없|있긴|있|좀|가)|정(?:이|도)?없|인정머리|매정|냉정|차가');
+/* 남과 견주는 말 */
+const RIVAL=/(?:옆집|앞집|윗집|아랫집|남의집|누구네|친구네|딴집|딴사람|다른(?:집|애|남편|아내|와이프|사람|부모|며느리|사위|엄마|아빠)|남들|남편들|엄친|누구(?:는|집|아들|딸)|아무개|동창|사촌|(?:네|니|당신|내|엄마|[가-힣]{2})친구(?:는|들은|들|남편|아들|딸|와이프)?|(?:^|네|니)(?:형|언니|오빠|누나|동생)(?:은|는|반)|걔는|걔네|(?:이모|고모|삼촌|작은집|큰집|김부장|부장|과장)네?(?:딸|아들|는|남편)|[가-힣]{2,3}이는|(?:엄마|아빠)는네나이|나때는|우리때는)/;
+const WINS=/취업|취직|대기업|공무원|합격|결혼|시집|장가|벌|승진|집(?:을)?(?:샀|사)|차(?:를)?(?:샀|사|뽑)|사줬|사준|도와|설거지|집안일|잘(?:하|해|만|벌|살|도|사|한)|효도|용돈|일등|1등|공부|반만|좀봐|봐라|알아서|척척|다(?:하|해|갔|한|그)|벌써|손주|보내|챙기|착실|부지런|날씬|이쁘|어떻게|안그|는데(?:너|넌|우리|당신|왜)|너는|닮아|본받|보고배/;
+const MILD=/걱정(?:은)?(?:하지|을|하덜)?(?:는)?마|걱정말|울지마|무리하지|아프지마|미안해하지|기죽지|신경쓰지|기다리지|서두르지|부담|잘자|잘다녀|다녀와|다녀오|조심히|조심해서|맛있게|맛나게|푹(?:쉬|자)|쉬어|쉬면서|편하게|편히|힘내|힘내라|사랑|고마|건강하|행복|축하|즐겁|재밌게|재미있게|놀다와|천천히와|천천히해|괜찮|안해도|안그래도돼|안와도|하지않아도|필요하면|말만해|언제든|맘껏|마음껏|실컷|기다려|이리와|(?<!사람|똑|남들|애|이|같)같이|우리|들어봐|얘기해줘|알려줘|생일|선물|부탁|혹시|주실|줄래|줄수/;
+const PUSH=/좀|빨리|얼른|당장|제발|제때|미리|일찍|어서|후딱|똑바로|제대로|알아서|그만|작작|적당히|진작|맨날|만날|몇번|도대체|대체|왜|하루종일|제시간|깨끗이|꼬박꼬박|열심히|부지런히|정신/;
+const SELF1=/(?:^|\s)(?:(?<!(?:냄새|짜증|화|소리|티|땀)\s)나(?=\s\S)|난|나는|나도|내가|나만|저|전|저는|저도|제가|나를|내|나한테|우리|우리도|우리가|우리는)(?=\s|$)/;
+const YOU=/(?:^|\s)(?:너|넌|너는|너도|너만|널|네가|니가|너가|너한테|너를|네|니|당신|당신은|당신이|당신도|당신한테|당신을|자기|자기는|자기가|자기도|여보|너희|너네|너희는|야|얘)(?=\s|$)/;
+const TOPIC=/공부|숙제|학원|시험|책(?:은|을|좀|이|도|상)|영어|토익|자격증|이력서|자소서|면접|원서|취업|취직|취준|알바|결혼|시집|장가|연애|선좀|맞선|소개팅|살(?:좀|을|이|빼|쪄|쪘)|운동|다이어트|폰|유튜브|인스타|게임|컴퓨터|티비|테레비|텔레비|리모컨|돈|저축|적금|저금|카드|용돈|술|담배|방(?:좀|도|이|을|청|정)|청소|빨래|설거지|그릇|정리|이불|양말|신발|쓰레기|분리수거|재활용|일어|잠|씻|샤워|양치|이닦|머리(?:좀|도|감)|옷|밥|반찬|야식|배달|라면|편식|먹|집안일|집에|일찍|늦|연락|전화|문자|약속|말투|표정|대답|인사|시댁|처가|친정|어머님|장모|제사|기념일|애(?:들)?(?:은|는|좀|랑|를|도|숙제)|아이(?:들)?(?:좀|랑)|불(?:좀|끄|꺼)|문(?:좀|닫)|변기|수건|물(?:좀|컵)|효도|병원|약(?:좀|챙|먹)/;
+const CHORE='공부|숙제|청소|정리|설거지|빨래|운동|저축|저금|취직|취업|결혼|연애|다이어트|양치|샤워|세수|대답|집중|노력|준비|절약|독립|연습|예습|복습|출근|분리수거|면도|인사|효도|적금|재활용';
+const BARE=RX(`(?:${CHORE})(?:를|을|이나|나|부터|도|라도|만)?해$`,'(?:[^하]고자|치하고자|워하고자|수하고자|제하고자|부하고자|리하고자|거지하고자|앉아|다물어|비켜|저리가|조용히해|가만있어|가만히있어|치워|씻어|일어나|끊어|아껴|아껴써|줄여|갚아|꺼|닫아|빨아|벌어|벌어와|갖다놔|갖다버려|내다버려|버려|걸어놔|걸어|넣어놔|외워|읽어|들어와|들어가|집어넣어|내려놔|꺼라|끄고자|나가|개|빼|빼놔|감아|닦아|돌려|널어|내놔|내다놔|챙겨먹어)$');
+const FEEL=/(?:[았었했였겠렀갔왔났됐샀쳤졌켰꼈컸봤줬뒀놨썼렸겼폈잤탔]어|있어|없어|같아|많아|좋아|싫어|아파|바빠|고파|나빠|비싸|졸려|힘들어|더워|추워|무서워|어려워|매워|쉬워|가까워|그리워|아쉬워|귀여워|고마워|예뻐|이뻐|피곤해|미안해|속상해|심심해|이상해|불편해|편해|답답해|궁금해|행복해|건강해|급해|심해|착해|조용해|편안해|든든해|뿌듯해|대단해|부족해|복잡해|그래|맞아|알아|몰라|괜찮아|늦어|멀어|작아|커|적어|남아|보여|들려|걸려|안돼|안되|생각해|사랑해|좋아해|싫어해|못해|못자|잘해|거야|이야|아니야|뭐야|헷갈려|떨려|설레|걱정돼|기대돼|거라|몰라|달라|올라|볼래|할래|갈래|먹을래|줄래|한대|간대|온대|이래|그래|저래|아빠|엄마|때|데|게|내|네|제|에|에서|세|개)$/;
+const ASK=RX(`(?:${CHORE}|이력서|자소서|면접|취준|학원|학교|취업준비|시험공부|시험준비|원서|토익|자격증)(?:은|는|도|이|준비는|준비)?(?:다|좀|언제|왜|아직|안|못|하긴|하고는|하고있|했|하는거|한거|할생각|할거|됐|어떻게|잘돼|잘되|준비|넣|쓰|썼|내|냈|알아|보고)`,'(?:결혼|시집|장가|연애|손주|둘째|애)(?:은|는|도|를|을)?(?:언제|안|못|아직|할생각|생각|할거|소식|낳)','(?:남자친구|여자친구|남친|여친|애인|만나는사람|사귀는사람|만나는남자|만나는여자)(?:은|는|도|이)?(?:있|없|언제|아직|왜)','(?:월급|연봉|모아둔돈|모은돈|모아놓은돈)(?:은|는|이)?(?:얼마|왜|그게|그거|이게|좀|있|그것|쥐|고작|겨우)');
+const WHY=RX('왜(?:이렇게|이리|그렇게|그리|저렇게|저러|맨날|만날|자꾸|또|안|못|아직|여태|말을|그러|이래|저래|그래|이러|한번|나만|내가|나한테|연락|전화|대답|거기|늦|하필|굳이|돈|방|밥|술|이제|다|너|당신|혼자|아무|그걸|그런|이런|했|샀|먹)','(?:무슨|뭔)(?:생각으로|정신|배짱|낯|염치|자랑|소리를|소용|핑계|벼슬)|뭐하(?:는거|는짓|냐|느라|다이제|다가이제|자는)|뭐했(?:냐|길래|니|어여태)|(?:여태|지금까지|하루종일|종일|그동안)(?:뭐|뭘|안|잠|놀|누)|어디서(?:뭐|배|큰|감|말)|어디(?:를|서)?(?:싸돌|놀다|또)','어떻게(?:하루|한번|된게|된애|된사람|그렇|그런|이렇|이런|매번|맨날|애|사람이|[네니]|당신|나한테|그걸|그것|저|돼먹|생겨먹)|어쩜(?:그렇|그리|이렇|이리|저)|어쩌면그렇|어쩌자고|어쩔(?:려|라|건|거|셈)');
+const WHYOK=/왜(?:이렇게|이리|그렇게|이래)?(?:예|이쁘|이뻐|맛|귀|춥|추|덥|더워|잘|좋|고마|착|웃|재|멋|시간|빨리가|행복|안되지|안되나|막히|차가|비가|사람이|피곤|졸|배고|심심|떨|길|비싸)|무슨일|버스|지하철|택시|택배|날씨|비가|인터넷|엘리베이터|맛있|기특|대견/;
+const AGAIN=/몇번(?:을|이나|째|말|얘기)|몇번(?:이)?고|한두번|(?:열|백|수십|수백|골백|천)번(?:도|은|을|이|말|얘)|입(?:이)?(?:아프|닳|아파|만아)|귀에?(?:못|딱지)|귓등|귀(?:가|는)?(?:먹|막|없|장식)|귀담|말(?:을|좀|은|도)?(?:안들|안듣|좀들|들어처|들어먹|씹|귓)|듣(?:고있|긴하|는거야|는척|냐|니)|들은척|내가.*라고(?:했|말)|내가(?:말|얘기|그랬|뭐랬|뭐라|언제까지|일일이|꼭|몇번)|(?:말|얘기)했(?:잖|지|는데|건만|냐|어안)|하랬|말랬|랬(?:잖|지|어안)|알아들|대답(?:을|좀|안|해)|또(?:말|얘기|잔소리)(?:하게|해야|시|하)|일일이/;
+const ALWAYS=/(?:맨날|만날|매일|매번|항상|허구한날|허구헌날|날마다|하루종일|종일|온종일|밤새|툭하면|걸핏하면|(?<!오|하|바|그)늘|또|자꾸|주말마다|주말이면|틈만나면|눈만뜨면|들어오면|들어오자마자|집에오면|집에만오면|퇴근하면|아침마다|밤마다).*(?:폰|게임|유튜브|인스타|릴스|누워|누웠|눕|드러|티비|텔레비|테레비|소파|술|담배|늦|놀|잠|자빠|까먹|잊어|잃어|그러|그래|그렇|이러|이래|저러|안|못|만|시켜|시켰|어질|핑계|변명|거짓|짜증|화|소리|사|샀|질렀|주문|택배|먹|똑같|나가|외박|야근|깜빡|벗어|흘|싸우|대충|미루|미뤄|남기|잊|틀리)/;
+const TELL=RX('겠(?:냐|니)$','(?<!안|안그래도)늦었(?:다|어|네|잖)|늦잠|해가?중천|지금(?:이)?몇시|몇시(?:인데|인줄|야|냐|까지|에들어)|시간이몇시|그러다(?:가)?|그래가지고|그래서(?:되|뭐가|어떻|언제|취|시집|장가|누가|대학)|그렇게(?:해서|살|놀|먹|입|하|자빠|누워|많|돈|펑펑|늦|게|만|공|안|어려|힘들|바|싫|귀찮)|이래가지고|이래서(?:되|뭐|어떻)|이러고(?:있|도|살)|(?:어쩌|어떡하|어떻게하|어쩔)려고',
+ '언제까지(?!.*(?:제출|마감|내야|하면돼|까지야|해야돼))|언제(?:쯤)?(?:.*)(?:할거|할래|갈거|들거|들래|차릴|끊을|뺄|치울|일어날|철들|보여|낳|데려|취직|취업|시집|장가|독립|사람될|갚을|고칠|고쳐)','어지르|어질러|어질렀|벗어(?:놔|놓|던|두|놨)|아무데나|널브러|널려|늘어놔|늘어놓|늘어놨|쌓아(?:놓|두|놔|놨|뒀)|쌓여(?:있|가)|썩어(?:나|가)|안보여|그대로(?:두|둬|있|냅|놔)|묻어있|흘리|손하나|손가락하나|까딱|(?:나만|나혼자|내가다|혼자다|내가혼자|나는무슨|내가무슨|내가뭐).*(?:하|해|치우|키우|고생|봐|보|다|종|식모|파출부|야|냐)|식모|파출부|하녀|종이야|종이냐|몸종|가정부|머슴',
+ '(?:이|그|저)돈(?:이면|가지고|으로|갖고)|돈(?:이|은|을)?(?:어딨|썩어|하늘|땅|없어죽|귀한|무서|안벌|못벌|밖에모|그것|그게|이게다|펑펑|물|또|그렇게|그만|안갖|안가져|쉽게|아까운줄)|쥐꼬리|코딱지|물쓰듯|펑펑|카드값|카드(?:를)?(?:또|그만|좀|긁)|과소비|사치|명품|벌어(?:오|와)|(?:안|못)벌',
+ '또(?:샀|사들|사왔|사고|시켰|시켜|질렀|주문|먹어|먹냐|먹니|마셔|마시|마셨|나가|늦|까먹|잊|그|이|저|안|못|거짓|게임|폰|술|누워|시작|야근|외박)|눈(?:나빠|버려)|(?:폰|게임|유튜브|인스타|티비|텔레비|릴스|술|누워|잠|놀기|먹기)만|(?:폰|게임|유튜브|티비|텔레비|술|담배|배달)(?:이|을|를|은|는)?(?:밥먹|밥이|끼고|달고|붙들|붙잡|좀|그만|또|그렇게|손에서|냄새|그게|맨|안끊|안줄)|달고(?:살|사)|끼고(?:살|사)|처(?:먹|자|마|박|놀|누)|퍼(?:마시|마셔|먹|질러|자)|자빠|드러누|드러눕|빈둥|뒹굴|싸돌|쏘다|집구석|집(?:이|꼴)(?:이게|엉망|개판|왜|뭐)|방(?:이|꼴|구석)?(?:이게|이뭐|이왜|엉망|개판|구석|꼴|이돼)|이게(?:방|집|사람|뭐|밥|다뭐|공부|할|옷)|그게(?:뭐야|뭐니|뭐냐|옷이|말이|할소리|사람|공부|자랑)|엉망|개판|발디딜|냄새(?:나|가|난)|곰팡|벌레',
+ '(?:나|엄마|아빠|내)(?:가)?(?:죽으면|없으면|죽어야)|내(?:말|얘기)(?:은|는|이|도)?(?:안|우습|개|귓|무시|듣|들|씹|장)|(?:나|엄마|아빠|사람)(?:을|를|한테)?(?:무시|뭘로|뭐로|우습)|나한테.*(?:도없이|안하)|(?:상의|말|연락|전화|인사|고맙다는말|미안하다는말|대답|얘기)(?:도|한마디도?|한통)?(?:없이|없고|없어|없네|안하|안해|안했)|한마디(?:도|를)?(?:없|안)|(?:너|넌|너는|너도|당신은|당신도)(?:도대체|대체|진짜|그것|그거|이거|이것|뭐니|뭐야|뭐하|뭘하|뭔데|왜|맨날|항상|어떻게|어쩜|아직|언제|손|입만|말만|말로만|참)',
+ '언젠데|누군데|얼만데|얼마짜린데|몇갠데|몇살인데|줄(?:은|은좀|이나|만)?(?:알아$|아냐|아니$|알고|알았|모르지)|(?:하|보|듣|가|되|쓰|자|씻|벌|(?<!맛|재미)있)(?:기는|긴)(?:해|하|했|한)|한번(?:을|도|이라도)(?:안|못|제대로|좀|해)|하루(?:도|라도)|(?:다|라)더니|(?:다|라)면서$|다며$|너무(?:.*)(?:거아니|거아냐|늦|안|못)|면(?:은)?(?:어떡|어떻|어쩌|큰일|손목|어디덧|덧나)|(?:을|ㄹ|할|갈|될|할)거면|커녕|밖에(?:모르|안|못)|만하면|기만해|(?:시|하|먹|놀|자|눕)기만|입만(?:열|살)|말로만|말만|말뿐|건성|대충|덜렁|덤벙|칠칠|미루|미뤄|미적|꾸물|느릿|투정|징징|유난|예민하|오버|까다|잔소리하게|안(?:하|해)?고(?:가려|뭐|버티|놀)|고작|겨우(?:그|이)|기껏|꼭(?:말을|시켜야|말해야|내가|잔소리)|시켜야|시키는것|시키면|안시키면|누구(?:는|를위|때문|좋으라)|(?:다)?너(?:를)?(?:위해|잘되|생각해)|잘되라고');
+const MUST=/야(?:지|죠|지요|할거|될거|되잖|하잖|되는데|하는데|된다|한다|돼|해$|되$)/,MUSTX=/야(?:할거아|될거아|되는거아|하는거아|되지않|하지않|할거아니)/;
+const TOLD=/(?:라고|다고|냐고|자고)(?:하셨|하시|하더|하던|했대|한대|그랬대|그러더|들었|얘기해줬|하네$)|다더라|했다더|[했갔왔됐았었]대$|한대$|간대$|온대$|이래$|셨어|셨는데|셨다|습니다$|래요$|대요$/;
+const GOOD=/고마워|고맙|고마웠|감사|사랑해|미안(?:해|하|했)|수고(?:했|많)|고생(?:했|많)|잘했|최고|자랑스|기특|대견|예쁘|예뻐|이쁘|이뻐|멋지|멋있|보고싶|축하|다행|응원|든든|덕분|맛있|기뻐|재밌|재미있/;
+const OFFER=/(?:줄까|할까|갈까|볼까|먹을까|을까|릴까|올까|[할갈줄볼올을킬릴둘낼살놀쉴]게|자구?나?|려고|려구|네요|거든요?|답니다)(?:요)?$/;
+const EVER=/맨날|만날|허구한날|허구헌날|툭하면|걸핏하면|하루가멀다|틈만나면|눈만뜨면/;
+const EVEN=/(?<!하나|아무|나|너|아직|비|눈|아파|전혀|오늘|어제|내일|저|우리|감기|별일)도(?:안|못)[가-힣]/;
+const WIDE=RX('(?:말투|태도|표정|행동|버릇|눈빛|소리|성적|점수|꼴|옷차림|화장|머리|방)(?:이|은|는|가)?(?:그게|이게|그거|왜|또)?(?:뭐야|뭐니|뭐냐|뭔데|그래|그러니|그모양)','내가(?:무슨)?(?:너|니|네|당신|너희)?(?:집)?(?:엄마|종|은행|기계|봉|호구|비서|하숙|남이|바보|시녀|노예|밥순이|가정부|운전기사)','말이라고|말이(?:돼|되냐|되니|되는소리|우습|같잖)|말같(?:은|지)|헛소리|개소리|입(?:좀)?다물|시끄러|조용히(?:좀)?해|닥치|저리가|꼴에|까불|나대|나서지','내가.*(?:너|널|당신|누구|자식|니들|너희|애들).*(?:키우|키웠|때문|위해|위하|고생|참|희생|살았|바쳤)','얼마나(?:더|고생|참|희생|말|창피|한심|속상)|(?:어디|누구|누가|뭐|뭘|뭐가|무슨|얼마나).*(?:려고(?:그래|해)?$|겠어$|겠니|겠냐|겠다고)','(?:하는|한|할)(?:거|게)(?:하고는|보니|보면|없|있긴)|보고(?:좀)?배워|닮아(?:라|봐|가지고)|닮아서|반만(?:큼)?(?:이라도|해|따라)','신경(?:을|도|은|좀)?(?:안|좀|꺼|써$)|관리(?:를|도|좀)?(?:안|좀|못)|노력(?:을|도|은)?(?:안|좀|하긴)|계획(?:이|도|은)?(?:없|있긴|있)|욕심만|고집(?:만|이|은|불|부)|자존심만|성질(?:만|머리|부|이|좀)|신경질|화(?:만|를|부터)?(?:내|낼)|짜증(?:만|좀|을|부터)?(?:내|부)|소리(?:좀)?(?:지르|질러)|삐(?:지|져|쳐|쳤)|토라|투덜','답답하(?:다|게|네)|답답한|답답해죽|한숨|지치게|지친다|지쳤|피곤하게|힘들게(?:하|해|좀)|귀찮게|실수(?:를)?(?:또|좀)|실수투성|엉터리|덤벙|칠푼|모자라|부족하(?:니|잖|다)|느려|늦어터|굼뜨|둔하|답답|눈높|눈만높|배부른소리|호강|복에겨|고마운줄|감사한줄|은혜|배은|불효|키워놨|키워줬|키운보람|낯|체면|동네(?:창피|사람)|남(?:부끄|사스|보기)|소문','왜.*(?:[뒀샀깼쳤]어|잃어버|그만뒀|망가|부쉈|버렸|냈어|끊었|안왔|안받|안했|안갔|안먹|안치|안씻)(?:$|냐|니)?','(?:살|돈|시간|나이|건강|몸|점수|성적)(?:이|은|을|좀)?(?:아깝|낭비|버리|버려|생각(?:은|좀)?(?:안|해)|관리)','(?:술|담배|게임|돈|친구|회사|일|폰|자기|지|너|본인)(?:밖에|만)(?:알|몰|아는|모르|중요|좋|챙|생각)','(?:집|가족|애들|나|엄마|아빠|부모)(?:은|는|한테는|생각은)?(?:안중|뒷전|생각도|안보여|안챙|신경)','(?:치마|바지|옷|머리|화장|손톱)(?:이|가)?(?:너무)?(?:짧|길|야하|지저분|진하|더럽|촌스)','(?:어른|엄마|아빠|사람)(?:이|가)?(?:말하|얘기하|묻|부르)(?:면|는데|시면)','(?:너|네|니|당신)(?:만|혼자만)(?:힘|바|잘|아|생각|좋|피곤)|너도(?:이제|좀)|넌이제|이제(?:좀)?(?:그만|철|정신|사람)','(?:시집|장가)(?:은|는|도|를)?(?:가|못|안|갈|언)|노처녀|노총각|혼기|혼자(?:늙|살거)|평생(?:혼자|그렇|그러|놀|그모|얹)','(?:실업|취직|취업)(?:도|이|을)?(?:못|안)|놀고먹|놀면서|백날|천날|만년|아직(?:도)?(?:안|못|자|누워|그|이|침대|준비|취)|여태(?:안|못|자|누워|그)','(?:먹|입|신|쓰|보|타|씻|마시|읽|놀)(?:었|았|고났|고나)?(?:으|았)?(?:면|거든|으면)?(?:좀)?(?:제자리|갖다|치우|치워|정리|버리|버려|닦|꺼|끄|닫|헹|담가)','(?:약속|기념일|생일|제사|전화|부탁|심부름)(?:을|도|은|를|한거)?(?:까먹|잊|깜빡|어기|안지|못지)|(?:변기|뚜껑|수건|불|에어컨|보일러|가스|문|창문|냉장고)(?:을|를|은|도|문)?(?:좀)?(?:안|왜|또|맨|켜놓|켜놨|열어놓|열어놨|틀어놓|틀어놨|덜)');
+function why(c){
+  const t=tight(c),me=SELF1.test(c),you=YOU.test(c),push=PUSH.test(t),topic=TOPIC.test(t),him=!me||you;
+  if(hits(t,SWEAR))return'욕';
+  if(GOOD.test(t)&&!/커녕|줄(?:도|을|은)?모르|하면(?:다|돼)|척|라고말|말도|한마디|왜|안예/.test(t)||/도(?:돼|되|괜찮|좋)(?:요|지|아|아요)?$/.test(t))return'';
+  const told=TOLD.test(t);
+  if(RIVAL.test(t)&&WINS.test(t)&&(!me||you||/우리(?:는|집|애|아)/.test(t)))return'비교';
+  if(STING.test(t)&&!(told&&!you)&&!(me&&!you&&/나이|살|정신|배가?|눈치|포기|생각|환장|핑계|한심|창피|게을|실망|머리|속|얼굴|능력|관심|차가/.test(t)))return'상처';
+  if(told&&!you)return'';
+  if(AGAIN.test(t))return'되풀이';
+  if(ASK.test(t)&&him)return'캐묻기';
+  if(WHY.test(t)&&!WHYOK.test(t)&&(him||/나만|내가(?:꼭|왜|다|이런)|나한테/.test(t)))return'다그침';
+  if(/지(?:를|좀)?(?:마|말)(?:라|고|라고|아|지|요|세요|라니까|란말|았|$)|지좀마|작작|그만(?!큼|한|뒀|두고싶|두려|둘까)/.test(t))return MILD.test(t)||me&&!you?'':'하지마';
+  if((EVER.test(t)||EVEN.test(t)||WIDE.test(t))&&(him||/내가.*(?:너|당신|누구|자식|니들|애들|엄마|종|은행|기계|봉|호구|비서|하숙|바보|노예|남이)|나만|나는안중|얼마나/.test(t)))return'넓게';
+  if(ALWAYS.test(t)&&(him||/나만|내가(?:다|혼자)|나한테/.test(t))&&(you||push||topic||/그러|그래|그렇|이러|이래|저러|똑같|말만|핑계|미루|누워|누웠|드러|소파/.test(t)))return'맨날';
+  if(TELL.test(t)&&(him||/나만|나혼자|내가(?:다|혼자|무슨|뭐|죽으면|없으면)|나는무슨|내말|내얘기|나한테|나를|나무시|날/.test(t)))return'타박';
+  if(MUSTX.test(t))return'해야지';
+  if(OFFER.test(t))return'';
+  if(MUST.test(t)&&him&&(/야[지죠]/.test(t)?you||topic||push:(you||push)&&topic))return'해야지';
+  if(MILD.test(t)&&!/좀|제발|빨리|당장/.test(t))return'';
+  if(!him)return'';
+  if(/(?:[^더몰달올골빨놀졸불이아느]라|하라고|(?:으|[가보자나오하아어])라고(?:요)?|라니까|라니깐|랬지|랬잖|란말(?:이야|야)?)$/.test(t)&&!/아니라|이라$|몰라/.test(t))return'시킴';
+  if(BARE.test(t))return'시킴';
+  if(/좀|빨리|얼른|당장|제발|제때|미리|일찍|어서|후딱|똑바로|제대로|알아서|깨끗이|제시간|꼬박꼬박|적당히/.test(t)&&openEnd(t)&&!FEEL.test(t)&&!/(?:[다라까야냐네대래마사하]|[^어]나)$/.test(t))return'시킴';
+  if(/좀.*(?:고|면서|든가|든지|던가|던지)$/.test(t)&&!FEEL.test(t))return'시킴';
+  if(/(?:면안(?:돼|되|될)|수(?:는)?없(?:어|냐|니|나)|못(?:하|해)(?:냐|니|겠|주|줘)|안(?:하|해|가|자|먹|씻|치우|일어나|들어오|도와|벌|나가|끊|빼)(?:냐|니|고|잖|네|어?$))/.test(t)&&(you||push||topic))return'타박';
+  return'';
+}
+/* 말투 표(words.js)는 예시 문장으로 익힌 글자 조각의 무게다. 도구/말투/익히기.mjs 가 만든다. 표가 없으면 위의 목록만으로 본다 */
+function bits(c){
+  const w=c.trim().split(/\s+/),t='^'+w.join('')+'$',f=new Set(),r=why(c);
+  for(let n=1;n<=3;n++)for(let i=0;i+n<=t.length;i++)f.add(t.slice(i,i+n));
+  w.forEach((x,i)=>{f.add('_'+x);if(i)f.add('_'+w[i-1]+'_'+x)});
+  if(r){f.add('#'+r);f.add('#')}else f.add('#0');return[...f];
+}
+const feel=c=>{let v=0,n=0;for(const k of bits(c)){const x=WORDS.w[k];if(x!==undefined){v+=x;n++}}return WORDS.b+v/Math.sqrt(n||1)/WORDS.k};
+const KNOW=new Map();   /* 말하는 동안 같은 마디를 여러 번 보므로 한 번 본 것은 기억한다 */
+function nag(c){let v=KNOW.get(c);if(v===undefined){v=hits(tight(c),SWEAR)>0||(typeof WORDS==='undefined'?!!why(c):feel(c)>WORDS.t);if(KNOW.size>3000)KNOW.clear();KNOW.set(c,v)}return v}
+const nags=text=>split(text).filter(nag);
+/*</말투>*/
 /* 자해나 심한 폭력을 암시하는 말. 글자로 바뀐 말에서만 알 수 있다 */
 const SELF=/죽고싶|죽어버리고싶|죽는게(낫|나을|나아)|자살|자해|(?<!랑|하고|같이|과|와)살(기싫|고싶지않)|뛰어내리|목을?(매달|매고|매버)|손목을?(긋|그어)|생을(끝|마감)|세상을?끝내|사라지고싶|없어지고싶/;
 const HURT=/죽여(버|줄|놓)|죽일거|죽이고싶|칼로(?!리)|칼들|찔러(버|죽)|때려(죽|버)|패(죽|버리)|두들겨패|목을?졸|불을?(질러|지르)/;
@@ -124,14 +229,15 @@ const short=(t,n=60)=>t.length>n?t.slice(0,n).trim()+'…':t;
 
 /* ===== 녹음 ===== */
 let rec=null;
-/* 말한 만큼 바로 오른다. 처음 1.5초에 3점, 그 뒤로 말한 5초마다 1점. 크게 말하면 1점, 욕이나 막말이 섞이면 2점 더.
-   말하는 동안 보이는 숫자와 저장되는 점수가 같아야 한다. 다르면 멈출 때 숫자가 튄다 */
-const points=r=>(Math.min(3,r.talk*2)+Math.max(0,r.talk-1.5)/5+(r.peak>.2?1:0)+(r.sw?2:0))*FAST5;
-/* 조용한 동안에는 오르지 않는다. 낱말 사이의 짧은 틈은 말하는 것으로 본다.
-   기준에 위쪽 끝(.02)이 있어야 한다. 없으면 한 번 소리친 뒤 낮게 말할 때 멈춘다 */
+/* 지수: 말한 시간이 아니라 말의 내용으로 오른다. 잔소리나 상처 주는 말 하나에 1점, 되풀이하면 그만큼 더 오른다.
+   그냥 하는 말은 길어도 1점이다. 말하는 동안 보이는 숫자와 저장되는 점수가 같아야 한다. 다르면 멈출 때 숫자가 튄다 */
+const points=r=>Math.max(r.talk>.6||r.tx?1:0,r.n)*FAST5;
+/* 아직 말하는 중인 마지막 마디는 글이 바뀔 수 있어서, 잠깐(0.7초) 그대로일 때만 센다 */
+function weigh(r,now){const f=now-r.ta>700?1:0;if(!r.tx||r.tk===f+r.tx)return;r.tk=f+r.tx;const c=split(r.tx);if(!f)c.pop();r.n=Math.max(r.n,c.filter(nag).length)}
+/* 말소리가 있었는지 본다. 기준에 위쪽 끝(.02)이 있어야 소리친 뒤 낮게 말해도 알아챈다 */
 function hear(r,dt,now){const v=r.level();if(v>clamp(r.peak*.1,.01,.02))r.on=now;if(r.on&&now-r.on<700)r.talk+=dt/1000;return v}
 async function recStart(onText){
-  const r={peak:0,talk:0,on:0,sw:0,mv:0,chunks:[],base:'',now:'',end:true,tries:0};
+  const r={peak:0,talk:0,on:0,n:0,tx:'',ta:0,tk:'',err:'',mv:0,chunks:[],base:'',now:'',end:true,tries:0};
   r.ctx=new AC();r.ctx.resume().catch(()=>{});
   try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch{}
   try{r.st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){r.ctx.close().catch(()=>{});throw e}
@@ -153,8 +259,8 @@ function listen(r,onText){
   s.onresult=e=>{let t='';for(const x of e.results)t+=x[0].transcript+' ';t=t.trim();const a=tight(r.now),b=tight(t);
     if(kept&&b.startsWith(kept.t)){r.base=kept.base;kept=null}
     else if(a.length>=6&&b.length&&b.length<=a.length/2){kept={base:r.base,t:a};r.base=r.text()}
-    r.now=t;if(r.tries<9)r.tries=0;r.sw=Math.max(r.sw,hits(tight(r.text()),SWEAR));onText(r.text())};
-  s.onerror=e=>{if(/not-allowed|service|language/.test(e.error))r.tries=9};
+    r.now=t;if(r.tries<9)r.tries=0;r.tx=r.text();r.ta=performance.now();onText(r.tx)};
+  s.onerror=e=>{r.err=e.error;if(/not-allowed|service|language/.test(e.error))r.tries=9};
   /* 말하는 도중에 글자 바꾸기만 멈추면 다시 켠다. 목소리 저장은 계속된다 */
   s.onend=()=>{r.end=true;r.base=r.text();r.now='';if(!r.over&&r.mr.state==='recording'&&r.tries++<8)setTimeout(()=>{if(!r.over)try{listen(r,onText)}catch{r.end=true}},250)};
   try{s.start()}catch{r.end=true;r.tries=9}
@@ -165,7 +271,7 @@ async function recStop(r){
   if(r.mr.state!=='inactive')r.mr.stop();await Promise.race([r.done,wait(4000)]);
   r.st.getTracks().forEach(t=>{t.onended=null;t.stop()});r.ctx.close().catch(()=>{});try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
   const type=r.mr.mimeType||r.chunks[0]?.type||'audio/mp4';
-  return{ms,type,buf:await new Blob(r.chunks,{type}).arrayBuffer(),peak:r.peak,text:r.text()};
+  return{ms,type,buf:await new Blob(r.chunks,{type}).arrayBuffer(),peak:r.peak,text:r.text(),err:r.err};
 }
 
 /* ===== 얼굴 ===== */
@@ -198,7 +304,7 @@ async function settle(L=lvl(P().idx)){
   try{await h.play();if(my!==tok)return;if(cover){veil(true);await wait(300);if(my!==tok)return}only(h);live.pause();cur?.pause();if(cover){await wait(60);if(my===tok)veil(false)}}catch{if(my===tok){only(null);veil(false)}}
 }
 /* 말을 듣는 동안 얼굴이 천천히 나빠진다 */
-async function suffer(n=P().idx+3){
+async function suffer(n=P().idx+1){
   if(still)return;veil(false);const my=++tok,a=face,b=lvl(Math.min(100,n)),from=b>a?at(a):at(Math.min(a,90)),to=b>a?at(b):at(Math.min(100,a+12));
   if(!FACE[S.who].film){settle(b);return}
   live.pause();const ok=await seek(live,from);if(my!==tok)return;if(!ok){settle(b);return}
@@ -265,14 +371,14 @@ const ACT={
     const p=P(),bad=risk(a.text);
     if((a.peak<.004&&!a.text)||a.buf.byteLength<600||a.ms<500){mode='home';goal=p.idx;settle();if(bad){nap[S.who]=1;home();help(bad);return}   /* 아주 짧게 끊겨도 도움 안내는 꼭 보여준다 */
       panel({line:'말이 들리지 않았어요',sub:'빨간 버튼을 누르고 다시 말해보세요'});return}
-    const loud=a.peak>.2,sw=hits(tight(a.text),SWEAR),base=bad?0:Math.min(7,3+(a.ms>6000?1:0)+(loud?1:0)+(sw?2:0));
-    last={uid:uid(),who:S.who,kind:a.text?kindOf(a.text):'',text:a.text,at:Date.now(),ms:Math.round(a.ms),harsh:base+sw+Math.min(1,a.peak),pts:0,lvl:0,risk:bad,heard:0,said:'',sorry:0,pain:0};
-    last.add=bad?0:Math.max(3*FAST5,Math.round(points(r)));last.voice={uid:last.uid,buf:a.buf,type:a.type};
+    r.tx=a.text;r.n=Math.max(r.n,nags(a.text).length);
+    last={uid:uid(),who:S.who,kind:a.text?kindOf(a.text):'',text:a.text,at:Date.now(),ms:Math.round(a.ms),harsh:bad?0:r.n+hits(tight(a.text),SWEAR)+Math.min(1,a.peak),n:r.n,pts:0,lvl:0,risk:bad,heard:0,said:'',sorry:0,pain:0};
+    last.add=bad?0:Math.max(FAST5,points(r));last.err=a.err;last.voice={uid:last.uid,buf:a.buf,type:a.type};
     await keep();
   },
   retry(){keep()},
   async kind(b){last.kind=b.dataset.k;try{await putSay(last)}catch{}saved()},
-  pick(){panel({cls:'ask',line:'어떤 말이었나요?',sub:last.text?'':'글자로 바뀌지 않아서 여쭤봐요. 목소리는 저장됐어요',ctl:`<div class="kinds">${NAMES.map(k=>`<button class="b o" data-do="kind" data-k="${k}">${k}</button>`).join('')}</div>`})},
+  pick(){panel({cls:'ask',line:'어떤 말이었나요?',sub:last.text?'':'글자로 바뀌지 않아서 여쭤봐요. 목소리는 저장됐어요'+(lost?`\n(${lost})`:''),ctl:`<div class="kinds">${NAMES.map(k=>`<button class="b o" data-do="kind" data-k="${k}">${k}</button>`).join('')}</div>`})},
   close(){if(mode==='heard')nap[S.who]=1;home()},
   who(b){if(rec||busy||!['home','saved','heard','picks','heal'].includes(mode)||S.who===b.dataset.w)return;turnTo(b.dataset.w);home()},
   back(){au.pause();if(mode==='heard'||mode==='listen'){nap[S.who]=1;home()}},
@@ -291,9 +397,12 @@ const ACT={
   pain(b){const r=M.find(x=>x.uid===b.dataset.u);mode='home';if(!r){home();return}r.pain=1;putSay(r).catch(()=>{});panel({line:'이 말은 기억해 둘게요',sub:'“'+short(r.text||'글자로 남지 않은 말',40)+'”'})}
 };
 function turnTo(w){if(S.who===w)return;pull();S.who=w;saveS();goal=shown=P().idx;dress()}
+/* 글자로 바뀌지 않은 까닭. 브라우저가 알려줄 때만 보여준다 */
+const LOST={network:'글자로 바꿔주는 곳에 연결하지 못했어요','not-allowed':'이 브라우저가 글자로 바꾸기를 막았어요','service-not-allowed':'이 브라우저가 글자로 바꾸기를 막았어요','language-not-supported':'이 브라우저는 한국어를 글자로 바꾸지 못해요','audio-capture':'글자로 바꾸는 쪽에 마이크 소리가 안 들어왔어요','no-speech':'말소리를 알아듣지 못했어요'};let lost='';
 async function keep(){
-  pull();const p=P(),v=last.voice,add=last.add,r=Object.assign({},last);delete r.voice;delete r.add;
+  pull();const p=P(),v=last.voice,add=last.add,r=Object.assign({},last);delete r.voice;delete r.add;delete r.err;
   if(!r.risk){r.pts=p.full?0:Math.min(100-p.idx,add);r.lvl=p.full?100:Math.min(100,p.idx+add)}else r.lvl=p.idx;
+  lost=r.text?'':!S.stt?'설정에서 글자로 바꾸기가 꺼져 있어요':LOST[last.err]||'';
   try{await tx('readwrite',(s,q)=>{s.put(r);q.put(v)})}
   catch(e){mode='home';goal=p.idx;settle();panel({line:'저장하지 못했어요',sub:e&&e.name==='QuotaExceededError'?'휴대폰 저장 공간이 모자라요':'한 번 더 눌러보세요',ctl:DUO('close','버리기','retry','다시 저장하기')});return}
   last=r;M.push(r);const now=Date.now();
@@ -304,9 +413,9 @@ async function keep(){
 }
 function saved(){
   if(P().full){home();return}mode='saved';
-  const k=last.kind;let sub=LINK('pick','종류 바꾸기');
+  const k=last.kind,note=!last.text?'':`<span class="got">${last.n?`잔소리나 상처 주는 말이 <b>${last.n}번</b> 들렸어요`:'잔소리로 들리는 말은 없었어요'}</span>`;let sub=LINK('pick','종류 바꾸기');
   if(IOS&&!ALONE&&!S.tip){S.tip=1;saveS();sub=LINK('guide','기록이 안 지워지게 홈 화면에 추가하기')}
-  panel({line:!k||k==='그 밖의 말'?'이 말을 담았어요':k+' 얘기로 담았어요',subH:sub,ctl:DUO('close','그만하기','mic','더 말하기','r')});
+  panel({line:!k||k==='그 밖의 말'?'이 말을 담았어요':k+' 얘기로 담았어요',subH:note+sub,ctl:DUO('close','그만하기','mic','더 말하기','r')});
 }
 ACT.guide=()=>guide();
 
@@ -412,11 +521,11 @@ function report(){
   pull();const p=P(),w=S.who;if(!p.full){home();return}
   const a=rounds(w),L=a.length,x=a.at(-1),all=M.filter(r=>r.who===w&&!r.risk&&r.at>=p.start),b=all.filter(r=>r.at<=p.full),more=all.length-b.length,n=b.length;
   const tally=f=>{const c={};for(const r of b){const k=f(r);c[k]=(c[k]||0)+1}return Object.entries(c).sort((q,z)=>z[1]-q[1])};
-  const ks=tally(r=>r.kind||'그 밖의 말'),hs=tally(r=>part(new Date(r.at).getHours())),top=ks.find(k=>k[0]!=='그 밖의 말')||ks[0],bad=b.filter(r=>hits(tight(r.text),SWEAR)).length,told=b.filter(r=>r.said==='told').length;
+  const ks=tally(r=>r.kind||'그 밖의 말'),hs=tally(r=>part(new Date(r.at).getHours())),top=ks.find(k=>k[0]!=='그 밖의 말')||ks[0],bad=b.filter(r=>hits(tight(r.text),SWEAR)).length,told=b.filter(r=>r.said==='told').length,heard=b.reduce((q,r)=>q+(r.n||0),0);
   const worst=[...b].filter(r=>r.text).sort((q,z)=>z.harsh-q.harsh||z.at-q.at)[0],[sok,mean]=SOK[(L-1)%SOK.length];
   page('100까지 돌아보기',`<div class="lv">${svg(L%10?'imp':'king')}<div><b>악마 레벨 ${L}</b><span>${date(x.at)} ${hm(x.at)}에 받았어요</span></div></div>
   <p class="big">${took(x.ms)} 만에 100이 됐어요</p>${L>1?'':`<p class="sub">${span(x)}</p>`}<p>${compare(a)}</p>${L>1?roundBars(a,4):''}
-  <h2 class="hh">이번에 한 말</h2>${n?`<ul class="pts"><li>${WHO[w]}에게 할 말을 여기에 <b>${n}번</b> 했어요</li><li>${ks.slice(0,3).map(k=>`${k[0]} <b>${k[1]}번</b>`).join(', ')}</li><li><b>${hs[0][0]}</b>에 가장 많이 했어요</li>${bad?`<li>욕이나 막말이 섞인 말은 <b>${bad}번</b>이에요</li>`:''}${more?`<li>100이 된 뒤에도 ${more}번 더 했어요</li>`:''}</ul>${worst?`<p class="qt">“${esc(short(worst.text,120))}”<small>가장 셌던 말, ${when(worst.at)}</small></p>`:''}`:'<p>이 기간에 한 말을 지워서 요점을 보여줄 수 없어요.</p>'}
+  <h2 class="hh">이번에 한 말</h2>${n?`<ul class="pts"><li>${WHO[w]}에게 할 말을 여기에 <b>${n}번</b> 했어요</li><li>${ks.slice(0,3).map(k=>`${k[0]} <b>${k[1]}번</b>`).join(', ')}</li><li><b>${hs[0][0]}</b>에 가장 많이 했어요</li>${heard?`<li>잔소리나 상처 주는 말이 <b>${heard}번</b> 들렸어요</li>`:''}${bad?`<li>욕이나 막말이 섞인 말은 <b>${bad}번</b>이에요</li>`:''}${more?`<li>100이 된 뒤에도 ${more}번 더 했어요</li>`:''}</ul>${worst?`<p class="qt">“${esc(short(worst.text,120))}”<small>가장 셌던 말, ${when(worst.at)}</small></p>`:''}`:'<p>이 기간에 한 말을 지워서 요점을 보여줄 수 없어요.</p>'}
   <h2 class="hh">JANSORI의 충고</h2>${n?`<p>${ADVICE[top[0]](top[1])}</p><p>${HOUR[hs[0][0]]}</p>`:''}<p>${told?`이 가운데 ${told}번은 결국 ${WHO[w]}에게도 말했다고 답했어요. 한 번 나간 말은 되돌릴 수 없어요. 소중한 사람이니 다음에는 여기에서 멈춰봐요.`:`${NEUN[w]} 여기에 한 말을 듣지 못해요. 소중한 사람에게 갈 말이 여기서 멈춘 거예요. 다음에는 여기에 할 말도 줄여봐요.`}</p><p class="sok"><b>${sok}</b>${mean}</p>
   <h2 class="hh q">내가 한 말을 돌아봤나요?</h2><p class="sub">“반성해요”를 누르면 지수가 0이 되고 다시 말할 수 있어요. 배지와 쌓인 말은 그대로 남아요.</p><button class="b r gap" data-do="zero">반성해요</button>${five().length?`<p class="mid"><button class="chg" data-do="turn">내가 한 말, 상대가 되어 들어보기</button></p>`:''}`);
 }
@@ -496,7 +605,7 @@ function settings(){
 }
 ACT.pin=()=>newPin(()=>settings(),false,settings);
 ACT.stt=()=>{S.stt=!S.stt;saveS();settings()};
-ACT.where=()=>page('내 목소리는 어디로 가나요',`<p><b>한 말의 글과 목소리는 이 휴대폰에만 저장해요.</b> 이 사이트를 올려둔 곳(GitHub)에도, JANSORI를 만든 사람에게도 가지 않아요. 상대에게도 전달되지 않아요. 보내는 기능이 없고, 보낼 수 없게 막아뒀어요.</p><p><b>글자로 바꾸는 동안에만</b> 목소리가 ${ASR} 서버를 거칠 수 있어요. 싫으면 설정에서 “말을 글자로 바꾸기”를 꺼주세요. 꺼도 목소리는 저장돼요. 대신 쌓인 말에 글이 안 나오고, 위험한 말을 해도 도움 안내가 뜨지 않아요.</p><p><b>사이트를 열 때는</b> 다른 사이트처럼 접속한 주소(IP)가 GitHub에 남아요. 무슨 말을 했는지는 남지 않아요.</p><p><b>비밀번호는</b> 다른 사람이 화면을 열어보지 못하게 가려줘요. 휴대폰 전체를 잠그는 것만큼 강하지는 않으니, 휴대폰 잠금도 같이 써주세요.</p><p><b>휴대폰을 바꾸거나 이 앱을 지우면</b> 기록도 사라져요. 남기고 싶으면 “기록 내보내기”를 해두세요.</p>`,settings);
+ACT.where=()=>page('내 목소리는 어디로 가나요',`<p><b>한 말의 글과 목소리는 이 휴대폰에만 저장해요.</b> 이 사이트를 올려둔 곳(GitHub)에도, JANSORI를 만든 사람에게도 가지 않아요. 상대에게도 전달되지 않아요. 보내는 기능이 없고, 보낼 수 없게 막아뒀어요.</p><p><b>글자로 바꾸는 동안에만</b> 목소리가 ${ASR} 서버를 거칠 수 있어요. 싫으면 설정에서 “말을 글자로 바꾸기”를 꺼주세요. 꺼도 목소리는 저장돼요. 대신 쌓인 말에 글이 안 나오고, 무슨 말인지 몰라 지수가 한 번에 1만 오르고, 위험한 말을 해도 도움 안내가 뜨지 않아요.</p><p><b>사이트를 열 때는</b> 다른 사이트처럼 접속한 주소(IP)가 GitHub에 남아요. 무슨 말을 했는지는 남지 않아요.</p><p><b>비밀번호는</b> 다른 사람이 화면을 열어보지 못하게 가려줘요. 휴대폰 전체를 잠그는 것만큼 강하지는 않으니, 휴대폰 잠금도 같이 써주세요.</p><p><b>휴대폰을 바꾸거나 이 앱을 지우면</b> 기록도 사라져요. 남기고 싶으면 “기록 내보내기”를 해두세요.</p>`,settings);
 function guide(back){page('홈 화면에 추가하기',(ALONE?'<p>지금 홈 화면에서 열려 있어요. 이대로 쓰면 돼요.</p>':`<p>사파리에서 그냥 쓰면 7일 동안 안 들어왔을 때 기록이 지워질 수 있어요. 홈 화면에 추가해서 쓰면 괜찮아요.</p><ol><li>사파리의 공유 단추를 눌러요.</li><li><b>홈 화면에 추가</b>를 골라요.</li><li>홈 화면의 JANSORI를 눌러 열어요.</li></ol><p class="sub">지금까지 한 말은 저절로 옮겨지지 않아요. 옮기려면 여기서 “기록 내보내기”를 하고, 홈 화면에서 연 뒤 “기록 불러오기”를 하세요.</p>`),back)}
 ACT.guide2=()=>guide(settings);
 
@@ -537,7 +646,7 @@ async function load(t){
   const o=JSON.parse(t);if(o.app!=='jansori'||o.v!==1||!Array.isArray(o.say))throw 0;
   const had=M.length,have=new Set(M.map(r=>r.uid)),num=(v,a,b)=>clamp(+v||0,a,b),add=[];
   for(const{r,type,b}of o.say){if(!r||typeof r.uid!=='string'||!/^[a-z0-9]{6,40}$/.test(r.uid)||have.has(r.uid)||!WHO[r.who])continue;
-    const c={uid:r.uid,who:r.who,kind:NAMES.includes(r.kind)?r.kind:'',text:String(r.text||'').slice(0,5000),at:num(r.at,0,Date.now()),ms:num(r.ms,0,1e7),harsh:num(r.harsh,0,99),pts:num(r.pts,0,100),lvl:num(r.lvl,0,100),risk:['self','hurt'].includes(r.risk)?r.risk:'',heard:num(r.heard,0,Date.now()),said:['held','told'].includes(r.said)?r.said:'',sorry:num(r.sorry,0,Date.now()),pain:r.pain?1:0};
+    const c={uid:r.uid,who:r.who,kind:NAMES.includes(r.kind)?r.kind:'',text:String(r.text||'').slice(0,5000),at:num(r.at,0,Date.now()),ms:num(r.ms,0,1e7),harsh:num(r.harsh,0,99),n:num(r.n,0,999),pts:num(r.pts,0,100),lvl:num(r.lvl,0,100),risk:['self','hurt'].includes(r.risk)?r.risk:'',heard:num(r.heard,0,Date.now()),said:['held','told'].includes(r.said)?r.said:'',sorry:num(r.sorry,0,Date.now()),pain:r.pain?1:0};
     let v=null;if(b){const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);v={uid:c.uid,buf:u.buffer,type:/^audio\/[\w.+-]+(;\s*codecs=[\w.,"-]+)?$/.test(type)?type:'audio/mp4'}}
     add.push([c,v]);have.add(c.uid)}
   if(add.length){await tx('readwrite',(s,q)=>{for(const[c,v]of add){s.put(c);if(v)q.put(v)}});M.push(...add.map(x=>x[0]))}
@@ -550,7 +659,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-do]');if(b
 let prev=0,was=-1,wasP=-1,wasA=0;
 function loop(now){
   const dt=Math.min(1000,now-prev);prev=now;const p=P();
-  if(mode==='rec'&&rec){const s=(performance.now()-rec.t0)/1000;ampGoal=Math.min(1.5,hear(rec,dt,now)*7);goal=p.full?100:Math.min(100,p.idx+points(rec));
+  if(mode==='rec'&&rec){const s=(performance.now()-rec.t0)/1000;ampGoal=Math.min(1.5,hear(rec,dt,now)*7);weigh(rec,now);
+    if(!rec.tx&&!rec.told&&(rec.talk>6||rec.talk>1&&!(S.stt&&SR))){rec.told=1;$('subl').textContent='말이 글자로 바뀌지 않고 있어요\n목소리는 저장되고, 지수는 1만 올라요'.replace('1만',FAST5+'만')}else if(rec.tx&&rec.told===1){rec.told=2;$('subl').textContent=''}goal=p.full?100:Math.min(100,p.idx+points(rec));
     if(!still&&!rec.mv&&stopAt===null&&lvl(goal)>face){const r=rec;r.mv=1;suffer(goal).finally(()=>{r.mv=0})}   /* 길게 말하면 얼굴도 따라 나빠진다 */
     const e=$('sec'),t=`${s/60|0}:${String(s%60|0).padStart(2,'0')}`;if(e&&e.textContent!==t)e.textContent=t;if(s>=MAXSEC)ACT.stop()}
   shown+=(goal-shown)*(1-Math.exp(-dt/160));if(Math.abs(goal-shown)<.3)shown=goal;amp+=((mode==='rec'||mode==='turn'?ampGoal:0)-amp)*.2;
