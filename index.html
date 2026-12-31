@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- 이 페이지는 다른 서버로 글이나 목소리를 보낼 수 없다 (connect-src 'self') -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; img-src 'self' data: blob:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#eadfd5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="JANSORI">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<title>JANSORI</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div class="view" aria-hidden="true">
+    <img id="pic" alt="">
+    <video id="live" muted playsinline preload="auto"></video>
+    <video id="h1" muted playsinline loop preload="auto"></video>
+    <video id="h2" muted playsinline loop preload="auto"></video>
+    <video id="turn" muted playsinline preload="none"></video>
+  </div>
+  <header class="bar">
+    <button class="tap" id="back" data-do="back" aria-label="뒤로" hidden></button>
+    <div class="tabs" id="tabs"><button data-do="who" data-w="daughter">자녀</button><button data-do="who" data-w="wife">배우자</button></div>
+    <span class="seat" id="seat" hidden></span>
+    <button class="tap" id="set" data-do="set" aria-label="설정"></button>
+  </header>
+  <div class="idx"><div><span id="ilab">스트레스 지수<small id="scar"></small></span><em>JANSORI가 구글 AI로 만든 영상이에요</em></div><b id="num">0</b></div>
+  <main class="low" id="low">
+    <div class="talk"><p class="say" id="line" aria-live="polite"></p><p class="sub" id="subl"></p></div>
+    <div class="gauge" id="gauge" aria-hidden="true"></div>
+    <div id="ctl"></div>
+  </main>
+  <section class="plain" id="page" hidden></section>
+</div>
+<audio id="au" playsinline></audio>
+<script src="people.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
