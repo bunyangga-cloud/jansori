@@ -127,8 +127,9 @@ let rec=null;
 /* 말한 만큼 바로 오른다. 처음 1.5초에 3점, 그 뒤로 말한 5초마다 1점. 크게 말하면 1점, 욕이나 막말이 섞이면 2점 더.
    말하는 동안 보이는 숫자와 저장되는 점수가 같아야 한다. 다르면 멈출 때 숫자가 튄다 */
 const points=r=>(Math.min(3,r.talk*2)+Math.max(0,r.talk-1.5)/5+(r.peak>.2?1:0)+(r.sw?2:0))*FAST5;
-/* 조용한 동안에는 오르지 않는다. 낱말 사이의 짧은 틈은 말하는 것으로 본다 */
-function hear(r,dt,now){const v=r.level();if(v>Math.max(.01,r.peak*.1))r.on=now;if(r.on&&now-r.on<700)r.talk+=dt/1000;return v}
+/* 조용한 동안에는 오르지 않는다. 낱말 사이의 짧은 틈은 말하는 것으로 본다.
+   기준에 위쪽 끝(.02)이 있어야 한다. 없으면 한 번 소리친 뒤 낮게 말할 때 멈춘다 */
+function hear(r,dt,now){const v=r.level();if(v>clamp(r.peak*.1,.01,.02))r.on=now;if(r.on&&now-r.on<700)r.talk+=dt/1000;return v}
 async function recStart(onText){
   const r={peak:0,talk:0,on:0,sw:0,mv:0,chunks:[],base:'',now:'',end:true,tries:0};
   r.ctx=new AC();r.ctx.resume().catch(()=>{});
