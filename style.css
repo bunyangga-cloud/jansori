@@ -1,3 +1,6 @@
+/* 글꼴은 사이트 안에 있다 (Noto Sans KR, Noto Serif KR, SIL OFL 1.1). 도구/글꼴-만들기.py 로 만든다 */
+@font-face{font-family:"Noto Sans KR";src:url(fonts/sans.woff2) format("woff2");font-weight:400 700;font-display:swap}
+@font-face{font-family:"Noto Serif KR";src:url(fonts/serif.woff2) format("woff2");font-weight:400 600;font-display:swap}
 :root{
   --w:min(100vw,460px); --h:100vh;
   --vt:min(calc(var(--w)*-.05),calc(var(--h) - var(--w)*1.7778)); /* 영상이 시작하는 높이 */

@@ -11,6 +11,8 @@ const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const WHO={daughter:'딸',wife:'아내'},ROLE={daughter:'자녀',wife:'배우자'},NEUN={daughter:'딸은',wife:'아내는'};   /* 앞이 자녀, 뒤가 배우자 */
 /* 사람마다 있는 영상과 탁자 색(FACE)은 people.js 에 있고, 도구/사이트-영상.py 가 만든다 */
 
+const ASR=IOS||(/Macintosh/.test(UA)&&!/Chrome/.test(UA))?'애플':'구글';   /* 말을 글자로 바꿔주는 곳 */
+
 /* ===== 그림 기호 ===== */
 const I={mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',set:'<path d="M4 8h7M17 8h3M4 16h3M13 16h7"/><circle cx="14" cy="8" r="2.6"/><circle cx="10" cy="16" r="2.6"/>',list:'<path d="M4 6h16M4 12h16M4 18h10"/>',chart:'<path d="M4 6h15M4 12h10M4 18h6"/>',play:'<path d="M8 5l11 7-11 7z"/>',pause:'<path d="M8 5v14M16 5v14"/>',stop:'<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',back:'<path d="M15 5l-7 7 7 7"/>',go:'<path d="M9 5l7 7-7 7"/>'};
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
@@ -232,7 +234,7 @@ function home(){
   if(p.full&&!nap[S.who])return panel({cls:'ask',line:'지수가 100이 됐어요\n'+(L%10?'악마 배지가 하나 붙었어요':'배지 10개가 모여 왕 배지가 됐어요'),sub:'그동안 한 말을 돌아보고 반성해야 다시 말할 수 있어요',ctl:DUO('later','나중에','rep','돌아보기')+TRIO});
   if(w.length&&!nap[S.who]){const d=new Set(w.map(r=>day(r.at)));return panel({cls:'ask',line:`${d.size===1?[...d][0]+'에':'지난번에'} 한 말이 ${w.length}개 있어요\n지금 들어볼래요?`,ctl:DUO('later','나중에','hear','들어보기')+TRIO})}
   if(p.full)return panel({line:'지수가 100이에요',subH:LINK('rep','돌아보고 반성해야 다시 말할 수 있어요')});
-  if(!M.length)return panel({line:'하려던 말, 여기에 다 하세요',sub:'가라앉으면 내가 다시 듣고 돌아봐요\n'+NEUN[S.who]+' 듣지 못해요'+(S.stt&&SR?'\n글자로 바꿀 때만 애플이나 구글 서버를 거칠 수 있어요':'')});
+  if(!M.length)return panel({line:'하려던 말, 여기에 다 하세요',sub:'가라앉으면 내가 다시 듣고 돌아보는 곳이에요\n'+NEUN[S.who]+' 듣지 못하고, 이 휴대폰에만 저장돼요'+(S.stt&&SR?`\n글자로 바꾸는 동안에만 ${ASR}을 거칠 수 있어요`:'')});
   panel({line:'하려던 말, 여기에 다 하세요',sub:NEUN[S.who]+' 듣지 못해요'});
 }
 const recCtl=(on)=>`<div class="trio"><span class="side time" id="sec">0:00</span><button class="mic" data-do="stop" aria-label="그만 말하기"${on?'':' disabled'}>${ic(on?'stop':'mic')}</button><span></span></div>`;
@@ -460,7 +462,7 @@ ACT.forgot=()=>wipe('비밀번호는 찾을 수 없어요. 새로 시작하려�
 
 function list(w=S.who,n=60){
   const a=M.filter(r=>r.who===w).sort((x,y)=>y.at-x.at);
-  page('쌓인 말',(M.length?`<div class="tabs">${Object.keys(ROLE).map(q=>`<button data-do="list1" data-w="${q}" class="${q===w?'on':''}" aria-pressed="${q===w}">${ROLE[q]} ${M.filter(r=>r.who===q).length}개</button>`).join('')}</div>`:'')+(a.length?`<p class="sub">글을 누르면 보여요</p><ul class="list">${a.slice(0,n).map((r,i)=>`${i&&D0(a[i-1].at)===D0(r.at)?'':`<li class="dh"><h2>${date(r.at)}</h2></li>`}<li><small><b>${md(r.at)} ${hm(r.at)}</b>${r.kind?', '+r.kind:''}${r.pain?', 가장 아팠던 말':''}</small><button class="w" data-do="see" data-u="${r.uid}" aria-label="가려진 말 보기"><span>${esc(r.text||'글자로 남지 않은 말')}</span></button><button class="pl" data-do="playone" data-u="${r.uid}" aria-label="목소리 듣기">${ic('play')}</button></li>`).join('')}</ul>${a.length>n?`<button class="b o gap" data-do="more" data-w="${w}" data-n="${n+60}">더 보기</button>`:''}`:`<p class="big">${M.length?WHO[w]+'에게 한 말은 아직 없어요':'아직 쌓인 말이 없어요'}</p><p class="sub">말을 하면 여기에 흐릿하게 쌓여요.</p>${M.length?'':`<p class="sub">전에 한 말이 안 보이면 다른 곳에 저장됐을 수 있어요. ${APART} ${place()}</p>`}`));
+  page('쌓인 말',(M.length?`<div class="tabs">${Object.keys(ROLE).map(q=>`<button data-do="list1" data-w="${q}" class="${q===w?'on':''}" aria-pressed="${q===w}">${ROLE[q]} ${M.filter(r=>r.who===q).length}개</button>`).join('')}</div>`:'')+(a.length?`<p class="sub">글을 누르면 보여요</p><ul class="list">${a.slice(0,n).map((r,i)=>`${i&&D0(a[i-1].at)===D0(r.at)?'':`<li class="dh"><h2>${date(r.at)}</h2></li>`}<li><small><b>${md(r.at)} ${hm(r.at)}</b>${r.kind?', '+r.kind:''}${r.pain?', 가장 아팠던 말':''}</small><button class="w" data-do="see" data-u="${r.uid}" aria-label="가려진 말 보기"><span>${esc(r.text||'글자로 남지 않은 말')}</span></button><button class="pl" data-do="playone" data-u="${r.uid}" aria-label="목소리 듣기">${ic('play')}</button></li>`).join('')}</ul>${a.length>n?`<button class="b o gap" data-do="more" data-w="${w}" data-n="${n+60}">더 보기</button>`:''}`:`<p class="big">${M.length?WHO[w]+'에게 한 말은 아직 없어요':'아직 쌓인 말이 없어요'}</p><p class="sub">말을 하면 여기에 흐릿하게 쌓여요.</p>${M.length?'':`<p class="sub">${FAST?'':'전에 한 말이 안 보이면, 그 말을 했던 곳으로 열어보세요. '}${place()}</p>`}`));
 }
 ACT.more=b=>{const y=pg.scrollTop;list(b.dataset.w,+b.dataset.n);pg.scrollTop=y};
 ACT.list1=b=>{list(b.dataset.w);pg.querySelector('.tabs .on')?.focus({preventScroll:true})};
@@ -479,15 +481,16 @@ function stats(w){
 }
 ACT.see1=b=>{const y=pg.scrollTop;stats(b.dataset.w);pg.scrollTop=y;pg.querySelector('.pair .on')?.focus({preventScroll:true})};
 
-const place=()=>`지금 연 곳은 <b>${FAST?'시험용 주소</b>예요':ALONE?'홈 화면의 JANSORI</b>예요':'브라우저 창</b>이에요'}.`;
-const APART='사파리, 홈 화면의 JANSORI, 다른 앱 안에서 연 창, 시험용 주소는 기록이 서로 따로예요.';
+/* 기록은 연 곳마다 따로 저장된다. 시험용 주소 얘기는 시험용 주소로 열었을 때만 한다 */
+const place=()=>FAST?`<b>지금은 빨리 보는 시험용 주소예요.</b> 여기서 한 말은 진짜 기록과 섞이지 않아요.</p><p><button class="chg" data-do="real">진짜 JANSORI 열기</button>`:`지금은 <b>${ALONE?'홈 화면의 JANSORI</b>로':'브라우저 창</b>으로'} 열었어요. 홈 화면의 JANSORI와 사파리는 기록이 따로 저장돼요.`;
+ACT.real=()=>{location.href='./'};
 function settings(){
   const row=(d,a,b)=>`<li><button data-do="${d}">${a} ${b===undefined?ic('go'):`<span>${b}</span>`}</button></li>`;
-  page('설정',`<ul class="set"><li><div>자녀 <span>${WHO.daughter}</span></div></li><li><div>배우자 <span>${WHO.wife}</span></div></li>${row('pin',S.pin?'비밀번호 바꾸기':'비밀번호 정하기')}${SR?row('stt','말을 글자로 바꾸기',S.stt?'켜짐':'꺼짐'):''}${row('guide2','홈 화면에 추가하기')}${row('out1','기록 내보내기')}${row('in1','기록 불러오기')}${row('where','내 목소리는 어디로 가나요')}${row('helps','도움받을 곳')}<li><button class="del" data-do="wipe">전체 삭제</button></li></ul><p class="sub push">화면 속 사람은 JANSORI가 AI로 만든 가상의 인물이에요. 실제 인물이 아니에요.</p><p class="sub">${place()} 여기에는 쌓인 말이 ${M.length}개 있어요. ${APART}</p>`);
+  page('설정',`<ul class="set"><li><div>자녀 <span>${WHO.daughter}</span></div></li><li><div>배우자 <span>${WHO.wife}</span></div></li>${row('pin',S.pin?'비밀번호 바꾸기':'비밀번호 정하기')}${SR?row('stt','말을 글자로 바꾸기',S.stt?'켜짐':'꺼짐'):''}${row('guide2','홈 화면에 추가하기')}${row('out1','기록 내보내기')}${row('in1','기록 불러오기')}${row('where','내 목소리는 어디로 가나요')}${row('helps','도움받을 곳')}<li><button class="del" data-do="wipe">전체 삭제</button></li></ul><p class="sub push">화면 속 사람은 JANSORI가 AI로 만든 가상의 인물이에요. 실제 인물이 아니에요.</p><p class="sub">쌓인 말 ${M.length}개. ${place()}</p>`);
 }
 ACT.pin=()=>newPin(()=>settings(),false,settings);
 ACT.stt=()=>{S.stt=!S.stt;saveS();settings()};
-ACT.where=()=>page('내 목소리는 어디로 가나요',`<p><b>한 말의 글과 목소리는 이 휴대폰에만 저장돼요.</b> JANSORI 서버로 보내지 않아요. 상대에게도 전달되지 않아요.</p><p><b>글자로 바꾸는 동안에는</b> 휴대폰의 기능을 써요. 이때 목소리가 애플이나 구글 서버를 거칠 수 있어요. 싫으면 설정에서 “말을 글자로 바꾸기”를 꺼주세요. 꺼도 목소리는 저장돼요.</p><p><b>비밀번호는</b> 다른 사람이 화면을 열어보지 못하게 가려줘요. 휴대폰 전체를 잠그는 것만큼 강하지는 않으니, 휴대폰 잠금도 같이 써주세요.</p><p><b>휴대폰을 바꾸거나 이 앱을 지우면</b> 기록도 사라져요. 남기고 싶으면 “기록 내보내기”를 해두세요.</p>`,settings);
+ACT.where=()=>page('내 목소리는 어디로 가나요',`<p><b>한 말의 글과 목소리는 이 휴대폰에만 저장해요.</b> 이 사이트를 올려둔 곳(GitHub)에도, JANSORI를 만든 사람에게도 가지 않아요. 상대에게도 전달되지 않아요. 보내는 기능이 없고, 보낼 수 없게 막아뒀어요.</p><p><b>글자로 바꾸는 동안에만</b> 목소리가 ${ASR} 서버를 거칠 수 있어요. 싫으면 설정에서 “말을 글자로 바꾸기”를 꺼주세요. 꺼도 목소리는 저장돼요. 대신 쌓인 말에 글이 안 나오고, 위험한 말을 해도 도움 안내가 뜨지 않아요.</p><p><b>사이트를 열 때는</b> 다른 사이트처럼 접속한 주소(IP)가 GitHub에 남아요. 무슨 말을 했는지는 남지 않아요.</p><p><b>비밀번호는</b> 다른 사람이 화면을 열어보지 못하게 가려줘요. 휴대폰 전체를 잠그는 것만큼 강하지는 않으니, 휴대폰 잠금도 같이 써주세요.</p><p><b>휴대폰을 바꾸거나 이 앱을 지우면</b> 기록도 사라져요. 남기고 싶으면 “기록 내보내기”를 해두세요.</p>`,settings);
 function guide(back){page('홈 화면에 추가하기',(ALONE?'<p>지금 홈 화면에서 열려 있어요. 이대로 쓰면 돼요.</p>':`<p>사파리에서 그냥 쓰면 7일 동안 안 들어왔을 때 기록이 지워질 수 있어요. 홈 화면에 추가해서 쓰면 괜찮아요.</p><ol><li>사파리의 공유 단추를 눌러요.</li><li><b>홈 화면에 추가</b>를 골라요.</li><li>홈 화면의 JANSORI를 눌러 열어요.</li></ol><p class="sub">지금까지 한 말은 저절로 옮겨지지 않아요. 옮기려면 여기서 “기록 내보내기”를 하고, 홈 화면에서 연 뒤 “기록 불러오기”를 하세요.</p>`),back)}
 ACT.guide2=()=>guide(settings);
 
