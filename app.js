@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id),wait=ms=>new Promise(r=>setTimeout(r,ms)
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 /* 시험용: 주소 끝에 ?fast 를 붙이면 지수가 5배로 오르고 20초 뒤에 다시 듣기를 권한다. 기록은 따로 저장된다 */
 const FAST=new URLSearchParams(location.search).has('fast'),NS=FAST?'jansori-fast':'jansori';
-const LATER=FAST?20e3:3*36e5,MAXSEC=180;
+const LATER=FAST?20e3:3*36e5,MAXSEC=180,FAST5=FAST?5:1;
 const UA=navigator.userAgent,ALONE=navigator.standalone===true||matchMedia('(display-mode:standalone)').matches,IOS=/iPhone|iPad/.test(UA),KAKAO=/KAKAOTALK/i.test(UA);
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition,AC=window.AudioContext||window.webkitAudioContext;
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -124,8 +124,13 @@ const short=(t,n=60)=>t.length>n?t.slice(0,n).trim()+'…':t;
 
 /* ===== 녹음 ===== */
 let rec=null;
+/* 말한 만큼 바로 오른다. 처음 1.5초에 3점, 그 뒤로 말한 5초마다 1점. 크게 말하면 1점, 욕이나 막말이 섞이면 2점 더.
+   말하는 동안 보이는 숫자와 저장되는 점수가 같아야 한다. 다르면 멈출 때 숫자가 튄다 */
+const points=r=>(Math.min(3,r.talk*2)+Math.max(0,r.talk-1.5)/5+(r.peak>.2?1:0)+(r.sw?2:0))*FAST5;
+/* 조용한 동안에는 오르지 않는다. 낱말 사이의 짧은 틈은 말하는 것으로 본다 */
+function hear(r,dt,now){const v=r.level();if(v>Math.max(.01,r.peak*.1))r.on=now;if(r.on&&now-r.on<700)r.talk+=dt/1000;return v}
 async function recStart(onText){
-  const r={peak:0,chunks:[],base:'',now:'',end:true,tries:0};
+  const r={peak:0,talk:0,on:0,sw:0,mv:0,chunks:[],base:'',now:'',end:true,tries:0};
   r.ctx=new AC();r.ctx.resume().catch(()=>{});
   try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch{}
   try{r.st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){r.ctx.close().catch(()=>{});throw e}
@@ -147,7 +152,7 @@ function listen(r,onText){
   s.onresult=e=>{let t='';for(const x of e.results)t+=x[0].transcript+' ';t=t.trim();const a=tight(r.now),b=tight(t);
     if(kept&&b.startsWith(kept.t)){r.base=kept.base;kept=null}
     else if(a.length>=6&&b.length&&b.length<=a.length/2){kept={base:r.base,t:a};r.base=r.text()}
-    r.now=t;if(r.tries<9)r.tries=0;onText(r.text())};
+    r.now=t;if(r.tries<9)r.tries=0;r.sw=Math.max(r.sw,hits(tight(r.text()),SWEAR));onText(r.text())};
   s.onerror=e=>{if(/not-allowed|service|language/.test(e.error))r.tries=9};
   /* 말하는 도중에 글자 바꾸기만 멈추면 다시 켠다. 목소리 저장은 계속된다 */
   s.onend=()=>{r.end=true;r.base=r.text();r.now='';if(!r.over&&r.mr.state==='recording'&&r.tries++<8)setTimeout(()=>{if(!r.over)try{listen(r,onText)}catch{r.end=true}},250)};
@@ -188,14 +193,15 @@ async function settle(L=lvl(P().idx)){
   if(!f){live.pause();const ok=await seek(live,at(L));if(my!==tok)return;only(ok?live:null);HOLD.forEach(h=>h.pause());return}
   if(cur&&cur.dataset.f===f){if(cur.paused)cur.play().catch(()=>only(null));return}
   const h=HOLD.find(x=>x!==cur);if(h.dataset.f!==f){h.src=f;h.dataset.f=f}
-  try{await h.play();if(my!==tok)return;if(cur){veil(true);await wait(300);if(my!==tok)return}only(h);live.pause();cur?.pause();if(cur){await wait(60);if(my===tok)veil(false)}}catch{if(my===tok){only(null);veil(false)}}
+  const cover=cur||live.classList.contains('on')&&Math.abs(live.currentTime-at(L))>.8;   /* 변하는 도중에 멈춰도 얼굴이 튀지 않게 덮는다 */
+  try{await h.play();if(my!==tok)return;if(cover){veil(true);await wait(300);if(my!==tok)return}only(h);live.pause();cur?.pause();if(cover){await wait(60);if(my===tok)veil(false)}}catch{if(my===tok){only(null);veil(false)}}
 }
 /* 말을 듣는 동안 얼굴이 천천히 나빠진다 */
-async function suffer(){
-  if(still)return;veil(false);const my=++tok,a=face,b=lvl(Math.min(100,P().idx+3)),from=b>a?at(a):at(Math.min(a,90)),to=b>a?at(b):at(Math.min(100,a+12));
+async function suffer(n=P().idx+3){
+  if(still)return;veil(false);const my=++tok,a=face,b=lvl(Math.min(100,n)),from=b>a?at(a):at(Math.min(a,90)),to=b>a?at(b):at(Math.min(100,a+12));
   if(!FACE[S.who].film){settle(b);return}
   live.pause();const ok=await seek(live,from);if(my!==tok)return;if(!ok){settle(b);return}
-  live.playbackRate=1.1;try{await live.play()}catch{if(my===tok)settle(b);return}
+  live.playbackRate=Math.min(2,1.1*Math.max(1,(b-a)/25));try{await live.play()}catch{if(my===tok)settle(b);return}
   if(my!==tok)return;only(live);HOLD.forEach(h=>h.pause());face=b;stopAt=to;onStop=()=>setTimeout(()=>{if(my===tok)settle(b)},900);
 }
 /* 탁자 색: 영상 맨 아래 색에 맞춰 버튼 자리까지 이어지게 한다 */
@@ -242,14 +248,14 @@ const tail=t=>'“'+(t.length>46?'…'+t.slice(-44).replace(/^\S*\s/,''):t);
 function fail(e){
   mode='home';goal=P().idx;
   const no=e.name==='NotAllowedError'||e.name==='SecurityError';
-  panel({line:no?'마이크를 쓸 수 없어요':'녹음을 시작하지 못했어요',sub:KAKAO?'카카오톡 안에서는 안 될 수 있어요. 사파리로 열어주세요':no?'페이지를 새로 열고 “허용”을 눌러주세요':'잠시 뒤 다시 눌러주세요 ('+(e.name||'오류')+')'});
+  panel({line:no?'마이크를 쓸 수 없어요':'녹음을 시작하지 못했어요',sub:KAKAO?'카카오톡 안에서는 안 될 수 있어요. 사파리로 열어주세요':no?IOS?'닫았다가 다시 열고, 마이크를 물으면 “허용”을 눌러주세요':'주소창 왼쪽 단추에서 마이크를 허용해 주세요\n앱 안의 창이면 크롬이나 엣지로 열어주세요':'잠시 뒤 다시 눌러주세요 ('+(e.name||'오류')+')'});
 }
 const ACT={
   async mic(){
     if(busy||rec)return;pull();if(P().full){ACT.rep();return}   /* 100이면 돌아보고 반성해야 다시 말할 수 있다 */
     busy=true;au.pause();run++;mode='open';panel({line:'마이크를 여는 중이에요',ctl:recCtl(false)});
     let r;try{r=await recStart(t=>{if(rec!==r||mode!=='rec')return;$('line').textContent=tail(t);$('line').className='say';if(risk(t))ACT.stop()})}catch(e){busy=false;fail(e);return}
-    rec=r;busy=false;mode='rec';panel({line:'듣고 있어요',ctl:recCtl(true)});suffer();
+    rec=r;busy=false;mode='rec';panel({line:'듣고 있어요',ctl:recCtl(true)});r.mv=1;suffer().finally(()=>{r.mv=0});
     if(document.hidden)ACT.stop();
   },
   async stop(){
@@ -260,12 +266,12 @@ const ACT={
       panel({line:'말이 들리지 않았어요',sub:'빨간 버튼을 누르고 다시 말해보세요'});return}
     const loud=a.peak>.2,sw=hits(tight(a.text),SWEAR),base=bad?0:Math.min(7,3+(a.ms>6000?1:0)+(loud?1:0)+(sw?2:0));
     last={uid:uid(),who:S.who,kind:a.text?kindOf(a.text):'',text:a.text,at:Date.now(),ms:Math.round(a.ms),harsh:base+sw+Math.min(1,a.peak),pts:0,lvl:0,risk:bad,heard:0,said:'',sorry:0,pain:0};
-    last.add=base*(FAST?5:1);last.voice={uid:last.uid,buf:a.buf,type:a.type};
+    last.add=bad?0:Math.max(3*FAST5,Math.round(points(r)));last.voice={uid:last.uid,buf:a.buf,type:a.type};
     await keep();
   },
   retry(){keep()},
   async kind(b){last.kind=b.dataset.k;try{await putSay(last)}catch{}saved()},
-  pick(){panel({line:'어떤 말이었나요?',ctl:`<div class="kinds">${NAMES.map(k=>`<button class="b o" data-do="kind" data-k="${k}">${k}</button>`).join('')}</div>`})},
+  pick(){panel({cls:'ask',line:'어떤 말이었나요?',sub:last.text?'':'글자로 바뀌지 않아서 여쭤봐요. 목소리는 저장됐어요',ctl:`<div class="kinds">${NAMES.map(k=>`<button class="b o" data-do="kind" data-k="${k}">${k}</button>`).join('')}</div>`})},
   close(){if(mode==='heard')nap[S.who]=1;home()},
   who(b){if(rec||busy||!['home','saved','heard','picks','heal'].includes(mode)||S.who===b.dataset.w)return;turnTo(b.dataset.w);home()},
   back(){au.pause();if(mode==='heard'||mode==='listen'){nap[S.who]=1;home()}},
@@ -543,7 +549,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-do]');if(b
 let prev=0,was=-1,wasP=-1,wasA=0;
 function loop(now){
   const dt=Math.min(1000,now-prev);prev=now;const p=P();
-  if(mode==='rec'&&rec){const s=(performance.now()-rec.t0)/1000;ampGoal=Math.min(1.5,rec.level()*7);goal=p.full?100:Math.min(100,p.idx+Math.min(3*(FAST?5:1),s*.6));const e=$('sec'),t=`${s/60|0}:${String(s%60|0).padStart(2,'0')}`;if(e&&e.textContent!==t)e.textContent=t;if(s>=MAXSEC)ACT.stop()}
+  if(mode==='rec'&&rec){const s=(performance.now()-rec.t0)/1000;ampGoal=Math.min(1.5,hear(rec,dt,now)*7);goal=p.full?100:Math.min(100,p.idx+points(rec));
+    if(!still&&!rec.mv&&stopAt===null&&lvl(goal)>face){const r=rec;r.mv=1;suffer(goal).finally(()=>{r.mv=0})}   /* 길게 말하면 얼굴도 따라 나빠진다 */
+    const e=$('sec'),t=`${s/60|0}:${String(s%60|0).padStart(2,'0')}`;if(e&&e.textContent!==t)e.textContent=t;if(s>=MAXSEC)ACT.stop()}
   shown+=(goal-shown)*(1-Math.exp(-dt/160));if(Math.abs(goal-shown)<.3)shown=goal;amp+=((mode==='rec'||mode==='turn'?ampGoal:0)-amp)*.2;
   if(stopAt!==null&&live.currentTime>=stopAt-.03){live.pause();stopAt=null;onStop?.()}
   const n=Math.round(shown),pk=mode==='turn'?0:p.peak;
