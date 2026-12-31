@@ -32,7 +32,9 @@ const D0=t=>{const d=new Date(t);d.setHours(0,0,0,0);return d.getTime()};
 const part=h=>h<5?'새벽':h<11?'아침':h<17?'낮':h<21?'저녁':'밤';
 function day(t){const d=new Date(t),n=Math.round((D0(Date.now())-D0(t))/864e5),p=part(d.getHours());return n===0?'오늘 '+p:n===1?(p==='밤'?'어젯밤':'어제 '+p):`${d.getFullYear()===new Date().getFullYear()?'':d.getFullYear()+'년 '}${d.getMonth()+1}월 ${d.getDate()}일`}
 const clock=t=>{const d=new Date(t);return `${d.getHours()%12||12}:${String(d.getMinutes()).padStart(2,'0')}`};
-const when=t=>day(t)+' '+clock(t);
+const DOW='일월화수목금토',md=t=>{const d=new Date(t);return `${d.getMonth()+1}월 ${d.getDate()}일`},yy=t=>new Date(t).getFullYear()+'년 ',dow=t=>' '+DOW[new Date(t).getDay()]+'요일';
+const hm=t=>(new Date(t).getHours()<12?'오전 ':'오후 ')+clock(t),date=t=>yy(t)+md(t)+dow(t);          /* 2026년 12월 31일 목요일 */
+const when=t=>(yy(t)===yy(Date.now())?'':yy(t))+md(t)+dow(t)+' '+hm(t);                              /* 12월 31일 목요일 오후 3:22 */
 
 /* ===== 말 나누기: 휴대폰 안의 낱말 목록으로만 한다 ===== */
 const KINDS={
@@ -115,10 +117,15 @@ async function recStart(onText){
 }
 function listen(r,onText){
   const s=r.sr=new SR();r.end=false;s.lang='ko-KR';s.interimResults=true;s.continuous=true;
-  s.onresult=e=>{let t='';for(const x of e.results)t+=x[0].transcript+' ';r.now=t.trim();onText(r.text())};
+  /* 아이폰은 말을 쉬었다 이으면 앞의 글을 버리고 새로 시작할 때가 있다. 글이 갑자기 절반 아래로 줄면 앞의 글을 따로 지켜둔다 */
+  let kept=null;
+  s.onresult=e=>{let t='';for(const x of e.results)t+=x[0].transcript+' ';t=t.trim();const a=tight(r.now),b=tight(t);
+    if(kept&&b.startsWith(kept.t)){r.base=kept.base;kept=null}
+    else if(a.length>=6&&b.length&&b.length<=a.length/2){kept={base:r.base,t:a};r.base=r.text()}
+    r.now=t;if(r.tries<9)r.tries=0;onText(r.text())};
   s.onerror=e=>{if(/not-allowed|service|language/.test(e.error))r.tries=9};
   /* 말하는 도중에 글자 바꾸기만 멈추면 다시 켠다. 목소리 저장은 계속된다 */
-  s.onend=()=>{r.end=true;r.base=r.text();r.now='';if(!r.over&&r.mr.state==='recording'&&r.tries++<5)setTimeout(()=>{if(!r.over)try{listen(r,onText)}catch{r.end=true}},250)};
+  s.onend=()=>{r.end=true;r.base=r.text();r.now='';if(!r.over&&r.mr.state==='recording'&&r.tries++<8)setTimeout(()=>{if(!r.over)try{listen(r,onText)}catch{r.end=true}},250)};
   try{s.start()}catch{r.end=true;r.tries=9}
 }
 async function recStop(r){
@@ -138,7 +145,7 @@ let dur=31.06,face=0,tok=0,stopAt=null,onStop=null,shade=0;
 const src=(f,w=S.who)=>`media/${w}/${f}`;
 /* 상대를 바꾸면 그림, 변하는 영상, 탁자 색을 그 사람 것으로 바꾼다 */
 function dress(){
-  tok++;stopAt=null;only(null);HOLD.forEach(h=>h.pause());pic.src=src(lvl(P().idx)+'.jpg');
+  tok++;veil(false);stopAt=null;only(null);HOLD.forEach(h=>h.pause());pic.src=src(lvl(P().idx)+'.jpg');
   if(FACE[S.who].film)live.src=src('change.mp4');else{live.removeAttribute('src');live.load()}
   shade=face=lvl(P().idx);$('app').style.setProperty('--table',table(shade));
   [...$('tabs').children].forEach(b=>{const on=b.dataset.w===S.who;b.className=on?'on':'';b.setAttribute('aria-pressed',on)});
@@ -146,21 +153,21 @@ function dress(){
 live.addEventListener('loadedmetadata',()=>{if(isFinite(live.duration))dur=live.duration-.06});
 const at=n=>{let t=n/100*dur;for(const[a,b]of FACE[S.who].skip)   /* 눈을 감고 있는 짧은 구간에서는 멈추지 않는다 */
   if(t>a&&t<b)t=b;return Math.min(t,dur)};
-const only=v=>VID.forEach(x=>x.classList.toggle('on',x===v));
+const only=v=>VID.forEach(x=>x.classList.toggle('on',x===v)),veil=on=>pic.parentElement.classList.toggle('veiled',on);
 function seek(v,t){return new Promise(ok=>{if(v.readyState<1){ok(false);return}const end=()=>{clearTimeout(d);v.removeEventListener('seeked',end);ok(Math.abs(v.currentTime-t)<.6)},d=setTimeout(end,1500);v.addEventListener('seeked',end);v.currentTime=t})}
 async function settle(L=lvl(P().idx)){
-  const my=++tok;stopAt=null;face=L;pic.src=src(L+'.jpg');
+  const my=++tok;stopAt=null;face=L;veil(false);pic.src=src(L+'.jpg');
   if(still){only(null);live.pause();return}
   const f=FACE[S.who].loop.includes(L)?src(`loop-${L}.mp4`):'',cur=HOLD.find(h=>h.classList.contains('on'));
   if(!f&&!FACE[S.who].film){only(null);live.pause();HOLD.forEach(h=>h.pause());return}
   if(!f){live.pause();const ok=await seek(live,at(L));if(my!==tok)return;only(ok?live:null);HOLD.forEach(h=>h.pause());return}
   if(cur&&cur.dataset.f===f){if(cur.paused)cur.play().catch(()=>only(null));return}
   const h=HOLD.find(x=>x!==cur);if(h.dataset.f!==f){h.src=f;h.dataset.f=f}
-  try{await h.play();if(my!==tok){return}only(h);live.pause();cur?.pause()}catch{if(my===tok)only(null)}
+  try{await h.play();if(my!==tok)return;if(cur){veil(true);await wait(300);if(my!==tok)return}only(h);live.pause();cur?.pause();if(cur){await wait(60);if(my===tok)veil(false)}}catch{if(my===tok){only(null);veil(false)}}
 }
 /* 말을 듣는 동안 얼굴이 천천히 나빠진다 */
 async function suffer(){
-  if(still)return;const my=++tok,a=face,b=lvl(Math.min(100,P().idx+3)),from=b>a?at(a):at(Math.min(a,90)),to=b>a?at(b):at(Math.min(100,a+12));
+  if(still)return;veil(false);const my=++tok,a=face,b=lvl(Math.min(100,P().idx+3)),from=b>a?at(a):at(Math.min(a,90)),to=b>a?at(b):at(Math.min(100,a+12));
   if(!FACE[S.who].film){settle(b);return}
   live.pause();const ok=await seek(live,from);if(my!==tok)return;if(!ok){settle(b);return}
   live.playbackRate=1.1;try{await live.play()}catch{if(my===tok)settle(b);return}
@@ -181,18 +188,27 @@ function panel(o){
   if(o.subH)$('subl').innerHTML=o.subH;else $('subl').textContent=o.sub||'';
   $('ctl').innerHTML=o.ctl===undefined?TRIO:o.ctl;
   const bare=!!(o.seat||o.back);$('tabs').hidden=$('set').hidden=bare;$('back').hidden=!o.back;$('seat').hidden=!bare;$('seat').textContent=o.seat||'';
-  $('num').hidden=$('ilab').hidden=!!o.noidx;$('seat').style.cssText=o.back?'margin:0 auto;padding-right:34px':'';$('line').setAttribute('aria-live',mode==='rec'?'off':'polite');
+  $('num').hidden=$('ilab').hidden=!!o.noidx;$('bdg').hidden=!!o.noidx||!level();$('seat').style.cssText=o.back?'margin:0 auto;padding-right:34px':'';$('line').setAttribute('aria-live',mode==='rec'?'off':'polite');
 }
-const waiting=()=>M.filter(r=>r.who===S.who&&!r.risk&&!r.heard&&Date.now()-r.at>=LATER).sort((a,b)=>a.at-b.at);
+/* 다시 0부터 시작한 뒤에는 그 전에 한 말을 다시 들으라고 권하지 않는다 */
+const done=()=>{const x=P().scars.at(-1);return x?x.end||x.at:0};
+const waiting=()=>M.filter(r=>r.who===S.who&&!r.risk&&!r.heard&&r.at>done()&&Date.now()-r.at>=LATER).sort((a,b)=>a.at-b.at);
 /* 역지사지에서 들을 말: 100까지 오는 동안 한 말 중 가장 센 5마디 */
 const five=()=>M.filter(r=>r.who===S.who&&!r.risk&&r.at>=P().start).sort((a,b)=>b.harsh-a.harsh||b.at-a.at).slice(0,5).sort((a,b)=>a.at-b.at);
-function scar(){const n=P().scars.length;$('scar').textContent=n?`100이 된 적 ${n}번`:''}
+/* 악마 배지: 100이 될 때마다 하나, 10개가 모이면 왕 배지 하나. 좋은 배지가 아니다 */
+const level=(w=S.who)=>S.p[w].scars.length+(S.p[w].full?1:0),svg=(n,c='')=>`<svg class="${n} ${c}" aria-hidden="true"><use href="#${n}"/></svg>`;
+const badges=(n,pop)=>{const k=n/10|0,o=n%10,a=k>3?[svg('king')+`<span>${k}</span>`]:Array.from({length:k},(_,i)=>svg('king',pop&&!o&&i===k-1?'pop':''));return `<span class="kg">${a.join('')}</span><span class="im">${Array.from({length:o},(_,i)=>svg('imp',pop&&i===o-1?'pop':'')).join('')}</span>`};
+const seen={};
+function scar(){
+  const n=level(),b=$('bdg'),k=S.who+n;$('scar').textContent=n?`악마 레벨 ${n}`:'';if(b.dataset.k===k)return;b.dataset.k=k;
+  b.innerHTML=badges(n,seen[S.who]!==undefined&&n>seen[S.who]);seen[S.who]=n;b.setAttribute('aria-label',`악마 배지, 레벨 ${n}. 돌아보기 열기`);b.hidden=!n||$('num').hidden;
+}
 function home(){
   mode='home';au.pause();queue=[];const p=P();goal=p.idx;scar();settle();
-  const w=waiting(),n=five().length,ready=p.full&&Date.now()-p.full>=LATER;
-  if(ready&&n&&!nap[S.who])return panel({cls:'ask',line:'이번엔 당신이\n들을 차례예요',sub:`그동안 한 말 ${n}마디, 1분이 안 걸려요`,ctl:DUO('later','나중에','turn','들어보기')+TRIO});
+  const w=waiting(),L=level();
+  if(p.full&&!nap[S.who])return panel({cls:'ask',line:'지수가 100이 됐어요\n'+(L%10?'악마 배지가 하나 붙었어요':'배지 10개가 모여 왕 배지가 됐어요'),sub:'그동안 한 말을 돌아보고 0부터 다시 시작해요',ctl:DUO('later','나중에','rep','돌아보기')+TRIO});
   if(w.length&&!nap[S.who]){const d=new Set(w.map(r=>day(r.at)));return panel({cls:'ask',line:`${d.size===1?[...d][0]+'에':'지난번에'} 한 말이 ${w.length}개 있어요\n지금 들어볼래요?`,ctl:DUO('later','나중에','hear','들어보기')+TRIO})}
-  if(p.full)return panel({line:'지수가 100이 됐어요',subH:n?LINK('turn','지금 들어보기'):'지운 말은 들을 수 없어요. 새로 한 말부터 들어요'});
+  if(p.full)return panel({line:'지수가 100이에요',subH:LINK('rep','돌아보고 다시 시작하기')});
   if(!M.length)return panel({line:'하려던 말, 여기에 다 하세요',sub:'가라앉으면 내가 다시 듣고 돌아봐요\n'+NEUN[S.who]+' 듣지 못해요'+(S.stt&&SR?'\n글자로 바꿀 때만 애플이나 구글 서버를 거칠 수 있어요':'')});
   panel({line:'하려던 말, 여기에 다 하세요',sub:NEUN[S.who]+' 듣지 못해요'});
 }
@@ -205,7 +221,7 @@ function fail(e){
 }
 const ACT={
   async mic(){
-    if(busy||rec)return;busy=true;au.pause();mode='open';panel({line:'마이크를 여는 중이에요',ctl:recCtl(false)});
+    if(busy||rec)return;busy=true;au.pause();run++;if(P().full)nap[S.who]=1;mode='open';panel({line:'마이크를 여는 중이에요',ctl:recCtl(false)});
     let r;try{r=await recStart(t=>{if(rec!==r||mode!=='rec')return;$('line').textContent=tail(t);$('line').className='say';if(risk(t))ACT.stop()})}catch(e){busy=false;fail(e);return}
     rec=r;busy=false;mode='rec';panel({line:'듣고 있어요',ctl:recCtl(true)});suffer();
     if(document.hidden)ACT.stop();
@@ -226,18 +242,20 @@ const ACT={
   pick(){panel({line:'어떤 말이었나요?',ctl:`<div class="kinds">${NAMES.map(k=>`<button class="b o" data-do="kind" data-k="${k}">${k}</button>`).join('')}</div>`})},
   close(){if(mode==='heard')nap[S.who]=1;home()},
   later(){nap[S.who]=1;home()},
-  who(b){if(rec||busy||!['home','saved','heard','picks'].includes(mode)||S.who===b.dataset.w)return;turnTo(b.dataset.w);home()},
+  who(b){if(rec||busy||!['home','saved','heard','picks','heal'].includes(mode)||S.who===b.dataset.w)return;turnTo(b.dataset.w);home()},
   back(){au.pause();if(mode==='heard'||mode==='listen'){nap[S.who]=1;home()}},
   hear(){queue=waiting().map(r=>r.uid);gate(()=>nextHear(),true)},
   turn(){gate(()=>turnRun(),true)},
+  rep(){gate(()=>report())},
+  zero(){restart()},
   set(){gate(settings,false,true)},
   list(){gate(()=>list())},
   stats(){gate(()=>stats())},
   replay(){if(au.paused){if(au.ended)au.currentTime=0;au.play().catch(()=>{})}else au.pause()},
-  said(b){const r=last;r.said=b.dataset.v;putSay(r).catch(()=>{});b.parentElement.querySelectorAll('button').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)})},
-  sorry(){sorry()},
+  said(b){const r=last;r.said=b.dataset.v;putSay(r).catch(()=>{});if(!r.sorry&&r.heard){answered();return}
+    b.parentElement.querySelectorAll('button').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)});if(!r.sorry&&relief(r))$('askl').textContent='다 들으면 지수가 조금 내려가요'},
   next(){nextHear()},
-  quit(){endTurn();goal=P().idx;nap[S.who]=1;home();panel({line:'괜찮아요, 준비되면 다시 들어요',sub:'끝까지 들어야 0으로 돌아가요'})},
+  quit(){endTurn();goal=P().idx;nap[S.who]=1;home();panel({line:'괜찮아요, 여기까지만 들어도 돼요',subH:LINK('rep','돌아보고 다시 시작하기')})},
   pain(b){const r=M.find(x=>x.uid===b.dataset.u);mode='home';if(!r){home();return}r.pain=1;putSay(r).catch(()=>{});panel({line:'이 말은 기억해 둘게요',sub:'“'+short(r.text||'글자로 남지 않은 말',40)+'”'})}
 };
 function turnTo(w){if(S.who===w)return;S.who=w;saveS();goal=shown=P().idx;dress()}
@@ -253,7 +271,7 @@ async function keep(){
   settle();r.kind?saved():(saved(),ACT.pick());
 }
 function saved(){
-  mode='saved';if(P().full&&Date.now()-P().full<4000){panel({line:'지수가 100이 됐어요',subH:LINK('turn','지금 들어보기')});mode='home';return}
+  if(P().full&&!nap[S.who]){home();return}mode='saved';
   const k=last.kind;let sub=LINK('pick','종류 바꾸기');
   if(IOS&&!ALONE&&!S.tip){S.tip=1;saveS();sub=LINK('guide','기록이 안 지워지게 홈 화면에 추가하기')}
   panel({line:!k||k==='그 밖의 말'?'이 말을 담았어요':k+' 얘기로 담았어요',subH:sub,ctl:DUO('close','그만하기','mic','더 말하기','r')});
@@ -265,23 +283,28 @@ const BARS=26;
 async function nextHear(u){
   const id=u||queue.shift(),r=M.find(x=>x.uid===id);if(!r){home();return}
   page();turnTo(r.who);mode='listen';last=r;settle(lvl(r.lvl));goal=P().idx;
-  const ask=!r.said&&!r.risk?`<p class="sub">그 사람에게도 말했나요?</p><div class="duo" style="margin-top:8px"><button class="b o" data-do="said" data-v="held" aria-pressed="false">참았어요</button><button class="b o" data-do="said" data-v="told" aria-pressed="false">결국 말했어요</button></div>`:'';
-  panel({cls:'ask',back:true,seat:when(r.at),noidx:true,line:r.text?'“'+short(r.text,70)+'”':'글자로 남지 않은 말이에요',
+  const one=(v,t)=>`<button class="b o${r.said===v?' on':''}" data-do="said" data-v="${v}" aria-pressed="${r.said===v}">${t}</button>`;
+  const ask=r.risk?'':`<p class="sub" id="askl">그 사람에게도 말했나요?</p><div class="duo" style="margin-top:8px">${one('held','참았어요')}${one('told','결국 말했어요')}</div>`;
+  panel({cls:'ask read',back:true,seat:when(r.at),noidx:true,line:r.text?'“'+r.text+'”':'글자로 남지 않은 말이에요',
     ctl:`<button class="wave" data-do="replay" aria-label="듣기와 멈추기"><i id="pp" style="all:unset">${ic('pause')}</i><span id="wv">${Array.from({length:BARS},(_,i)=>`<i style="height:${7+Math.abs(Math.sin(i*1.7)+Math.sin(i*.6))*13|0}px"></i>`).join('')}</span></button>${ask}`
-      +(r.risk?'<button class="b o gap" data-do="helpr">도움받을 곳 보기</button>':r.sorry?'<p class="sub">반성한 말이에요</p>':`<button class="b p gap" data-do="sorry" id="sr" disabled>끝까지 들으면 누를 수 있어요</button>`)});
+      +(r.risk?'<button class="b o gap" data-do="helpr">도움받을 곳 보기</button>':'')});
+  /* 한 말은 끝까지 다 보여준다. 길면 글만 밀어서 본다 */
+  const l=$('line');if(r.text.length>70)l.classList.add('all');l.scrollTop=0;if(l.scrollHeight>l.clientHeight+4)$('subl').textContent='글을 밀면 끝까지 볼 수 있어요';
   let v=null;try{v=await getVoice(r.uid)}catch{}
   if(last!==r||mode!=='listen')return;
   if(!v){$('subl').textContent='목소리를 찾지 못했어요';heardAll();return}
   setAu(new Blob([v.buf],{type:v.type}));
   try{await au.play()}catch(e){if(last===r&&mode==='listen')$('subl').textContent=e.name==='NotAllowedError'?'물결을 누르면 들을 수 있어요':'목소리를 재생하지 못했어요';if(e.name!=='NotAllowedError'&&e.name!=='AbortError')heardAll()}
 }
-function heardAll(){const r=last;if(mode!=='listen'||!r)return;if(!r.heard){r.heard=Date.now();putSay(r).catch(()=>{})}const b=$('sr');if(b){b.disabled=false;b.textContent='반성했어요'}}
+function heardAll(){const r=last;if(mode!=='listen'||!r)return;if(!r.heard){r.heard=Date.now();putSay(r).catch(()=>{})}if(r.said&&!r.sorry&&!r.risk)answered()}
 au.addEventListener('ended',()=>{if(mode==='listen')heardAll()});
 for(const e of['play','pause','ended'])au.addEventListener(e,()=>{const p=$('pp');if(p)p.innerHTML=ic(au.paused?'play':'pause')});
-function sorry(){
-  const r=last,p=P();if(r.sorry)return;r.sorry=Date.now();const down=p.full?0:Math.min(p.idx,Math.ceil(r.pts/2));p.idx-=down;putSay(r).catch(()=>{});saveS();au.pause();
+/* 끝까지 듣고 답하면 지수가 조금 내려간다. 솔직하게 답하도록 어느 쪽을 눌러도 똑같이 내려간다. sorry 는 답을 마친 시각이다 */
+const relief=r=>{const p=P();return p.full||!p.start||r.at<p.start?0:Math.min(p.idx,Math.ceil(r.pts/2))};
+function answered(){
+  const r=last,p=P();if(r.sorry)return;const down=relief(r);r.sorry=Date.now();p.idx-=down;putSay(r).catch(()=>{});saveS();au.pause();
   mode='heard';settle();goal=p.idx;const more=queue.some(u=>M.some(x=>x.uid===u));
-  panel({line:p.full?'반성한 말로 남겨뒀어요':down?'조금 나아졌어요':'반성한 말로 남겨뒀어요',sub:p.full?'지수는 들을 차례를 마치면 내려가요':'들은 말은 흔적으로 남아요',ctl:more?DUO('close','닫기','next','다음 말 듣기'):'<button class="b o gap" data-do="close">닫기</button>'});
+  panel({line:r.said==='held'?'참은 말로 남겨뒀어요':'말한 것으로 남겨뒀어요',sub:down?`다시 들어서 지수가 ${down} 내려갔어요`:'',ctl:more?DUO('close','닫기','next','다음 말 듣기'):'<button class="b o gap" data-do="close">닫기</button>'});
 }
 
 /* ===== 역지사지: 내가 한 말을 내가 듣는다 ===== */
@@ -298,7 +321,7 @@ async function turnRun(){
   if(!ok())return;let film=film0&&turnV.readyState>=2;
   for(let k=0;k<N;k++){
     const c=clips[k],seg=N===1?4:Math.round(k*4/(N-1)),t0=seg*SEG,from=100-100*k/N,to=100-100*(k+1)/N;
-    panel({cls:'turn',seat:'이번엔 당신이 듣는 자리예요',sub:day(c.r.at)+', 내가 한 말',ctl:ctl(k+1)});
+    panel({cls:'turn',seat:'이번엔 당신이 듣는 자리예요',sub:when(c.r.at)+', 내가 한 말',ctl:ctl(k+1)});
     if(film){if(Math.abs(turnV.currentTime-t0)>.2&&!await seek(turnV,t0)&&ok())film=false;if(!ok())return}
     if(film){turnV.playbackRate=clamp(HEARSEC/c.sec,.7,1.6);turnV.play().catch(()=>{});only(turnV);HOLD.forEach(h=>h.pause());live.pause()}else{turnV.pause();settle(lvl(from))}
     const full=c.text?'“'+c.text+'”':'글자로 남지 않은 말이에요';$('line').className='say'+(full.length>34?' long':'');
@@ -316,10 +339,63 @@ async function turnRun(){
     const h=performance.now();for(;;){await wait(40);if(!ok())return;const e=clamp((performance.now()-h)/1000/HEALSEC,0,1);goal=shown=from+(to-from)*(1-(1-e)**3);if(e>=1&&(!film||turnV.currentTime>=t0+SEG-.1||performance.now()-h>4500))break}
     if(film)turnV.pause();
   }
-  const p=P();p.scars.push({at:Date.now(),days:p.days||1});p.idx=0;p.peak=0;p.full=0;p.start=0;saveS();
+  closeRound();
   for(const r of items)if(!r.heard){r.heard=Date.now();putSay(r).catch(()=>{})}
   run++;goal=shown=0;scar();settle(0);mode='picks';
   panel({cls:'ask',line:'가장 아팠던 말은 뭐였나요?',ctl:`<div class="picks">${items.map(r=>`<button data-do="pain" data-u="${r.uid}">${esc(short(r.text||'글자로 남지 않은 말, '+day(r.at),40))}</button>`).join('')}<button class="skip" data-do="close">고르지 않을래요</button></div>`});
+}
+
+/* ===== 100이 되면: 악마 배지, 그동안의 요점과 충고, 다시 0부터 ===== */
+/* 요점과 충고는 휴대폰 안에서만 고른다. 미리 써 둔 글에 종류, 횟수, 시간, 걸린 날을 넣는다 */
+const ADVICE={
+ '공부':n=>`걱정에서 나온 말이었을 거예요. 그래도 공부 얘기를 ${n}번 들으면, 걱정보다 “나는 늘 모자란 사람”이라는 말로 남을 수 있어요.`,
+ '스마트폰':n=>`화면을 그만 보라는 말이 ${n}번이었어요. 되풀이할수록 잔소리로만 들리고, 정작 하고 싶던 얘기는 묻혀요.`,
+ '외모·살':n=>`외모 얘기가 ${n}번이었어요. 웃으며 한 말이라도 거울을 볼 때마다 떠오를 수 있어요.`,
+ '취업·결혼':n=>`취업과 결혼은 본인이 가장 많이 고민하는 일이에요. ${n}번의 재촉은 응원보다 무게로 남을 수 있어요.`,
+ '돈':n=>`돈 얘기가 ${n}번이었어요. 형편이 답답해서 한 말이라도, 듣는 사람은 자기 탓으로 들을 수 있어요.`,
+ '생활 습관':n=>`생활 습관 얘기가 ${n}번이었어요. 하나하나는 작아도, 모이면 “너는 늘 틀렸다”는 말처럼 들릴 수 있어요.`,
+ '식사':n=>`밥 얘기가 ${n}번이었어요. 챙기는 마음에서 나온 말도 자꾸 들으면 밥상이 불편한 자리가 될 수 있어요.`,
+ '비난·욕':n=>`비난하거나 거친 말이 ${n}번이었어요. 말한 사람은 금방 잊어도, 들은 사람은 오래 기억해요.`,
+ '그 밖의 말':n=>`${n}번의 말이 쌓였어요. 하나씩은 짧아도 모이면 무거워요.`};
+const HOUR={새벽:'새벽에 가장 많이 말했어요. 잠이 모자라고 지친 시간에는 말이 더 날카로워지기 쉬워요.',아침:'아침에 가장 많이 말했어요. 하루를 여는 첫마디는 온종일 남을 수 있어요.',낮:'낮에 가장 많이 말했어요. 그 시간에 무엇이 나를 답답하게 했는지 떠올려 보세요.',저녁:'저녁에 가장 많이 말했어요. 하루를 보내고 다시 만나는 시간이라 더 아쉬워요.',밤:'밤에 가장 많이 말했어요. 하루 끝의 피곤함이 말에 섞였을 수 있어요.'};
+const SOK=[['말 한마디에 천 냥 빚도 갚는다','한마디가 마음을 풀기도 하고, 닫기도 해요.'],['가랑비에 옷 젖는 줄 모른다','작은 말도 조금씩 쌓이면 마음이 흠뻑 젖어요.'],['가루는 칠수록 고와지고 말은 할수록 거칠어진다','같은 말을 되풀이할수록 말은 험해지기 쉬워요.'],['가는 말이 고와야 오는 말이 곱다','내가 건넨 말이 그대로 나에게 돌아와요.'],['말이 씨가 된다','무심코 한 말이 그 사람 마음에 뿌리를 내려요.'],['말은 할수록 늘고 되질은 할수록 준다','말은 줄이려고 마음먹어야 줄어요.'],['같은 말이라도 아 다르고 어 다르다','작은 차이가 듣는 사람에게는 크게 남아요.'],['말 많은 집은 장맛도 쓰다','말이 줄면 집안이 편안해져요.']];
+const daysOf=(a,b)=>Math.max(1,Math.round((D0(b)-D0(a))/864e5)+1);
+/* 지금까지 100이 된 기록. 예전 기록에는 시작한 날이 없어서 걸린 날로 거꾸로 센다 */
+const rounds=w=>{const p=S.p[w],a=p.scars.map(x=>({days:x.days,start:x.start||x.at-(x.days-1)*864e5,at:x.at}));if(p.full)a.push({days:p.days||1,start:p.start,at:p.full});return a};
+const span=(a,b)=>D0(a)===D0(b)?yy(a)+md(a):yy(a)+md(a)+' ~ '+(yy(a)===yy(b)?'':yy(b))+md(b);
+const inDays=n=>n===1?'하루 만에':n+'일 만에';
+const roundBars=(a,k=6)=>{const s=a.slice(-k),m=Math.max(...s.map(x=>x.days));return `<ul class="bars day">${s.map((x,i)=>`<li${i===s.length-1?' class="now"':''}><span>레벨 ${a.length-s.length+i+1}</span><i style="width:${x.days/m*100}%"></i><b>${x.days}일</b><small>${span(x.start,x.at)}</small></li>`).join('')}</ul>`};
+function compare(a){
+  const x=a.at(-1).days,y=a.length>1?a.at(-2).days:0;
+  if(!y)return'다음에는 이보다 오래 걸리게 해봐요. 길어질수록 잔소리가 줄어든 거예요.';
+  if(x>=y*2)return`지난번의 ${Math.floor(x/y)}배가 걸렸어요. 잔소리가 절반${x>=y*3?'보다 더':'으로'} 줄었어요.`;
+  if(x>y)return`지난번보다 ${x-y}일 더 걸렸어요. 그만큼 잔소리가 줄었어요.`;
+  return x===y?'지난번과 똑같이 걸렸어요. 다음에는 하루라도 더 늘려봐요.':`지난번보다 ${y-x}일 빨리 찼어요. 이번에는 말이 더 잦았어요.`;
+}
+function past(w){
+  const a=rounds(w),p=S.p[w],now=p.start&&!p.full?`<p class="sub">지금은 ${p.idx}이에요. 시작한 지 ${daysOf(p.start,Date.now())}일째예요.</p>`:'';
+  return a.length?`<div class="mark"><b>${WHO[w]}, 악마 레벨 ${a.length}</b><span class="bdg flat">${badges(a.length)}</span><p>100이 될 때까지 걸린 날이에요. 길수록 잔소리가 줄어든 거예요.</p>${roundBars(a)}</div>${now}`:now&&`<div class="mark">${now}</div>`;
+}
+function report(){
+  const p=P(),w=S.who;if(!p.full){home();return}
+  const a=rounds(w),L=a.length,x=a.at(-1),all=M.filter(r=>r.who===w&&!r.risk&&r.at>=p.start),b=all.filter(r=>r.at<=p.full),more=all.length-b.length,n=b.length;
+  const tally=f=>{const c={};for(const r of b){const k=f(r);c[k]=(c[k]||0)+1}return Object.entries(c).sort((q,z)=>z[1]-q[1])};
+  const ks=tally(r=>r.kind||'그 밖의 말'),hs=tally(r=>part(new Date(r.at).getHours())),top=ks.find(k=>k[0]!=='그 밖의 말')||ks[0],bad=b.filter(r=>hits(tight(r.text),SWEAR)).length,told=b.filter(r=>r.said==='told').length;
+  const worst=[...b].filter(r=>r.text).sort((q,z)=>z.harsh-q.harsh||z.at-q.at)[0],[sok,mean]=SOK[(L-1)%SOK.length];
+  page('100까지 돌아보기',`<div class="lv">${svg(L%10?'imp':'king')}<div><b>악마 레벨 ${L}</b><span>${span(x.start,x.at)}</span></div></div>
+  <p class="big">${inDays(x.days)} 100이 됐어요</p><p>${compare(a)}</p>${L>1?roundBars(a,4):''}
+  <h2 class="hh">이번에 한 말</h2>${n?`<ul class="pts"><li>${WHO[w]}에게 할 말을 여기에 <b>${n}번</b> 했어요</li><li>${ks.slice(0,3).map(k=>`${k[0]} <b>${k[1]}번</b>`).join(', ')}</li><li><b>${hs[0][0]}</b>에 가장 많이 했어요</li>${bad?`<li>욕이나 막말이 섞인 말은 <b>${bad}번</b>이에요</li>`:''}${more?`<li>100이 된 뒤에도 ${more}번 더 했어요</li>`:''}</ul>${worst?`<p class="qt">“${esc(short(worst.text,120))}”<small>가장 셌던 말, ${when(worst.at)}</small></p>`:''}`:'<p>이 기간에 한 말을 지워서 요점을 보여줄 수 없어요.</p>'}
+  <h2 class="hh">JANSORI의 충고</h2>${n?`<p>${ADVICE[top[0]](top[1])}</p><p>${HOUR[hs[0][0]]}</p>`:''}<p>${told?`이 가운데 ${told}번은 결국 ${WHO[w]}에게도 말했다고 답했어요. 한 번 나간 말은 되돌릴 수 없어요. 소중한 사람이니 다음에는 여기에서 멈춰봐요.`:`${NEUN[w]} 여기에 한 말을 듣지 못해요. 소중한 사람에게 갈 말이 여기서 멈춘 거예요. 다음에는 여기에 할 말도 줄여봐요.`}</p><p class="sok"><b>${sok}</b>${mean}</p>
+  <h2 class="hh q">다시 0부터 시작할까요?</h2><p class="sub">배지와 쌓인 말은 그대로 남아요.</p><button class="b r gap" data-do="zero">0부터 다시 시작하기</button><button class="b o gap" data-do="later0">아직이요</button>${five().length?`<p class="mid"><button class="chg" data-do="turn">내가 한 말, 상대가 되어 들어보기</button></p>`:''}`);
+}
+ACT.later0=()=>{nap[S.who]=1;page();home()};
+function closeRound(){const p=P();p.scars.push({at:p.full||Date.now(),days:p.days||1,start:p.start,end:Date.now()});p.idx=0;p.peak=0;p.full=0;p.start=0;p.days=0;saveS()}
+/* 숫자가 0으로 내려가고, 얼굴이 다시 밝아진다 */
+async function restart(){
+  const w=S.who,d=P().days||1;if(!P().full){page();home();return}
+  closeRound();page();const my=++run;mode='heal';panel({line:'다시 0부터 시작해요',sub:`이번에는 ${d===1?'하루':d+'일'}보다 오래 걸리게 해봐요`});scar();
+  settle(100);for(let t=0,lit=false;t<=1;t+=.02){if(run!==my||mode!=='heal'||S.who!==w)return;goal=100*(1-t)**2;if(t>.45&&!lit){lit=true;settle(0)}await wait(40)}
+  goal=0;  if(run===my&&mode==='heal'&&S.who===w)mode='home';
 }
 
 /* ===== 따로 뜨는 화면 ===== */
@@ -360,22 +436,22 @@ ACT.forgot=()=>wipe('비밀번호는 찾을 수 없어요. 새로 시작하려�
 
 function list(w=S.who,n=60){
   const a=M.filter(r=>r.who===w).sort((x,y)=>y.at-x.at);
-  page('쌓인 말',(M.length?`<div class="tabs">${Object.keys(ROLE).map(q=>`<button data-do="list1" data-w="${q}" class="${q===w?'on':''}" aria-pressed="${q===w}">${ROLE[q]} ${M.filter(r=>r.who===q).length}개</button>`).join('')}</div>`:'')+(a.length?`<p class="sub">글을 누르면 보여요</p><ul class="list">${a.slice(0,n).map(r=>`<li><small>${when(r.at)}${r.kind?', '+r.kind:''}${r.pain?', 가장 아팠던 말':''}</small><button class="w" data-do="see" data-u="${r.uid}" aria-label="가려진 말 보기"><span>${esc(r.text||'글자로 남지 않은 말')}</span></button><button class="pl" data-do="playone" data-u="${r.uid}" aria-label="목소리 듣기">${ic('play')}</button></li>`).join('')}</ul>${a.length>n?`<button class="b o gap" data-do="more" data-w="${w}" data-n="${n+60}">더 보기</button>`:''}`:`<p class="big">${M.length?WHO[w]+'에게 한 말은 아직 없어요':'아직 쌓인 말이 없어요'}</p><p class="sub">말을 하면 여기에 흐릿하게 쌓여요.</p>`));
+  page('쌓인 말',(M.length?`<div class="tabs">${Object.keys(ROLE).map(q=>`<button data-do="list1" data-w="${q}" class="${q===w?'on':''}" aria-pressed="${q===w}">${ROLE[q]} ${M.filter(r=>r.who===q).length}개</button>`).join('')}</div>`:'')+(a.length?`<p class="sub">글을 누르면 보여요</p><ul class="list">${a.slice(0,n).map((r,i)=>`${i&&D0(a[i-1].at)===D0(r.at)?'':`<li class="dh"><h2>${date(r.at)}</h2></li>`}<li><small>${hm(r.at)}${r.kind?', '+r.kind:''}${r.pain?', 가장 아팠던 말':''}</small><button class="w" data-do="see" data-u="${r.uid}" aria-label="가려진 말 보기"><span>${esc(r.text||'글자로 남지 않은 말')}</span></button><button class="pl" data-do="playone" data-u="${r.uid}" aria-label="목소리 듣기">${ic('play')}</button></li>`).join('')}</ul>${a.length>n?`<button class="b o gap" data-do="more" data-w="${w}" data-n="${n+60}">더 보기</button>`:''}`:`<p class="big">${M.length?WHO[w]+'에게 한 말은 아직 없어요':'아직 쌓인 말이 없어요'}</p><p class="sub">말을 하면 여기에 흐릿하게 쌓여요.</p>`));
 }
 ACT.more=b=>{const y=pg.scrollTop;list(b.dataset.w,+b.dataset.n);pg.scrollTop=y};
 ACT.list1=b=>{list(b.dataset.w);pg.querySelector('.tabs .on')?.focus({preventScroll:true})};
 ACT.see=b=>{const on=b.classList.toggle('see');b.removeAttribute('aria-label');const li=b.parentElement;li.querySelector('.rm')?.remove();if(on)li.insertAdjacentHTML('beforeend',`<button class="rm" data-do="rm" data-u="${b.dataset.u}">이 말 지우기</button>`);else b.setAttribute('aria-label','가려진 말 보기')};
-ACT.rm=async b=>{if(!b.dataset.ok){b.dataset.ok=1;b.textContent='정말 지울까요? 한 번 더 누르면 지워져요';return}try{await delSay(b.dataset.u);const w=M.find(r=>r.uid===b.dataset.u)?.who;M=M.filter(r=>r.uid!==b.dataset.u);b.closest('li').remove();const k=M.filter(r=>r.who===w).length,t=pg.querySelector('.tabs .on');if(t)t.textContent=ROLE[w]+' '+k+'개';if(!k)list(w)}catch{b.textContent='지우지 못했어요. 다시 눌러주세요'}};
+ACT.rm=async b=>{if(!b.dataset.ok){b.dataset.ok=1;b.textContent='정말 지울까요? 한 번 더 누르면 지워져요';return}try{await delSay(b.dataset.u);const w=M.find(r=>r.uid===b.dataset.u)?.who;M=M.filter(r=>r.uid!==b.dataset.u);const li=b.closest('li'),h=li.previousElementSibling,nx=li.nextElementSibling;li.remove();if(h?.classList.contains('dh')&&(!nx||nx.classList.contains('dh')))h.remove();const k=M.filter(r=>r.who===w).length,t=pg.querySelector('.tabs .on');if(t)t.textContent=ROLE[w]+' '+k+'개';if(!k)list(w)}catch{b.textContent='지우지 못했어요. 다시 눌러주세요'}};
 ACT.playone=b=>{wake();queue=[];nextHear(b.dataset.u)};
 
 function stats(w){
   const y=new Date().getFullYear(),all=M.filter(r=>!r.risk&&new Date(r.at).getFullYear()===y);
-  if(!all.length){page('돌아보기','<p class="big">올해 쌓인 말이 아직 없어요</p><p class="sub">말이 쌓이면 누구에게 어떤 말을 많이 했는지 보여줘요.</p>');return}
+  if(!all.length){page('돌아보기','<p class="big">올해 쌓인 말이 아직 없어요</p><p class="sub">말이 쌓이면 누구에게 어떤 말을 많이 했는지 보여줘요.</p>'+past(S.who));return}
   const cnt=q=>all.filter(r=>r.who===q).length;if(!WHO[w])w=cnt(S.who)?S.who:Object.keys(WHO).find(cnt);
   const a=all.filter(r=>r.who===w),c={};for(const r of a){const k=r.kind||'그 밖의 말';c[k]=(c[k]||0)+1}
-  const k=Object.entries(c).sort((x,z)=>z[1]-x[1]),m=k.length?k[0][1]:1,an=a.filter(r=>r.said),held=an.filter(r=>r.said==='held').length,top=k.find(x=>x[0]!=='그 밖의 말'),s=S.p[w].scars;
+  const k=Object.entries(c).sort((x,z)=>z[1]-x[1]),m=k.length?k[0][1]:1,an=a.filter(r=>r.said),held=an.filter(r=>r.said==='held').length,top=k.find(x=>x[0]!=='그 밖의 말');
   page('돌아보기',`<p class="big">${!a.length?`올해 ${WHO[w]}에게 한 말은 아직 없어요`:top?`올해 ${WHO[w]}에게 ${top[0]} 얘기를 가장 많이 했어요`:`올해 ${WHO[w]}에게 ${a.length}번 말했어요`}</p><div class="pair">${Object.keys(WHO).map(q=>`<button data-do="see1" data-w="${q}" class="${q===w?'on':''}" aria-pressed="${q===w}"><img src="${src(lvl(S.p[q].idx)+'.jpg',q)}" alt="지금 ${WHO[q]}의 모습"><span><b>${WHO[q]}</b><b>${cnt(q)}번</b></span></button>`).join('')}</div>${k.length?`<ul class="bars">${k.map(x=>`<li><span>${x[0]}</span><i style="width:${x[1]/m*100}%"></i><b>${x[1]}번</b></li>`).join('')}</ul>`:''}`
-   +(s.length?`<p class="mark"><b>100이 된 적 ${s.length}번</b>${s.length>1?`처음엔 ${s[0].days}일, 이번엔 ${s[s.length-1].days}일 만에 100이 됐어요`:`${s[0].days}일 만에 100이 됐어요`}</p>`:'')+(an.length?`<p class="sub push">다시 들은 말 ${an.length}개 중 ${held}개는 참았어요</p>`:''));
+   +past(w)+(an.length?`<p class="sub push">다시 들은 말 ${an.length}개 중 ${held}개는 참았어요</p>`:''));
 }
 ACT.see1=b=>{const y=pg.scrollTop;stats(b.dataset.w);pg.scrollTop=y;pg.querySelector('.pair .on')?.focus({preventScroll:true})};
 
@@ -430,7 +506,7 @@ async function load(t){
     let v=null;if(b){const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);v={uid:c.uid,buf:u.buffer,type:/^audio\/[\w.+-]+(;\s*codecs=[\w.,"-]+)?$/.test(type)?type:'audio/mp4'}}
     add.push([c,v]);have.add(c.uid)}
   if(add.length){await tx('readwrite',(s,q)=>{for(const[c,v]of add){s.put(c);if(v)q.put(v)}});M.push(...add.map(x=>x[0]))}
-  if(!had&&o.p){for(const q in WHO){const w=o.p[q],p=S.p[q];if(!w)continue;p.idx=num(w.idx,0,100);p.peak=num(w.peak,0,100);p.full=p.idx>=100?num(w.full,1,Date.now()):0;p.start=num(w.start,0,Date.now());p.days=num(w.days,0,9999);p.scars=(Array.isArray(w.scars)?w.scars:[]).slice(0,999).map(x=>({at:num(x.at,0,Date.now()),days:num(x.days,1,9999)}))}saveS();goal=P().idx;dress()}
+  if(!had&&o.p){for(const q in WHO){const w=o.p[q],p=S.p[q];if(!w)continue;p.idx=num(w.idx,0,100);p.peak=num(w.peak,0,100);p.full=p.idx>=100?num(w.full,1,Date.now()):0;p.start=num(w.start,0,Date.now());p.days=num(w.days,0,9999);p.scars=(Array.isArray(w.scars)?w.scars:[]).slice(0,999).map(x=>({at:num(x.at,0,Date.now()),days:num(x.days,1,9999),start:num(x.start,0,Date.now()),end:num(x.end,0,Date.now())}))}saveS();goal=P().idx;dress()}
   return add.length;
 }
 

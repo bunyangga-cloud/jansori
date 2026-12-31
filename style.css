@@ -25,6 +25,9 @@ h1:focus{outline:0}
 .view>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .view video{opacity:0;transition:opacity .45s cubic-bezier(.16,1,.3,1)}
 .view video.on{opacity:1}
+/* 얼굴이 크게 바뀔 때는 두 얼굴이 겹치지 않게, 따뜻한 빛으로 덮었다가 걷는다 */
+#veil{background:var(--room);opacity:0;transition:opacity .7s ease-out}
+.veiled #veil{opacity:1;transition:opacity .28s ease-in}.veiled video{transition:none}
 
 .bar{position:absolute;top:max(10px,env(safe-area-inset-top));left:20px;right:20px;min-height:44px;display:flex;align-items:center;justify-content:space-between}
 .tap{width:44px;height:44px;display:grid;place-items:center}
@@ -38,6 +41,16 @@ h1:focus{outline:0}
 .idx small{margin-left:8px;font-size:13px;font-weight:400}
 .idx em{display:block;font-style:normal;font-size:13px;line-height:1.4;color:#3b271c}
 .idx b{font:500 46px/.95 var(--say);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+
+/* 악마 배지: 숫자 아래 오른쪽에 붙는다 */
+.rt{display:grid;justify-items:end;gap:7px}
+.bdg{display:grid;justify-items:end;gap:3px;filter:drop-shadow(0 2px 3px rgba(43,26,18,.35))}
+.idx .bdg span,.flat span{display:flex;flex-wrap:wrap;gap:3px;justify-content:flex-end;align-items:center}
+.im{max-width:90px}
+.imp{width:28px;height:28px;display:block}.king{width:44px;height:44px;display:block}
+.kg>span{font:700 16px/1 var(--ui)}
+.pop{animation:pop .9s cubic-bezier(.16,1,.3,1)}
+@keyframes pop{0%{transform:translate(-60px,70px) scale(3)}100%{transform:none}}
 
 .low{position:absolute;left:0;right:0;bottom:0;padding:12px 22px max(16px,env(safe-area-inset-bottom));text-align:center}
 .talk{min-height:62px;display:grid;align-content:center}
@@ -58,12 +71,14 @@ h1:focus{outline:0}
 .b{min-height:50px;border-radius:14px;display:grid;place-items:center;font-weight:700;padding:6px 8px;width:100%;text-align:center}
 .p{background:var(--ink);color:#fff6ee}.o{box-shadow:inset 0 0 0 1.5px var(--ink)}.o.on{background:var(--ink);color:#fff6ee}
 .r{background:var(--red);color:#fff}
-#sr:disabled{opacity:1;background:none;color:#4a352a;font-weight:500;box-shadow:inset 0 0 0 1.5px rgba(43,26,18,.35)}
 .gap{margin-top:10px}
 .ask{border-radius:24px 24px 0 0;padding-top:16px}
 /* 판이 영상의 Veo 표시를 가리지 않게 그 자리만 부드럽게 비운다 */
 .ask::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--table);border-radius:24px 24px 0 0;-webkit-mask:radial-gradient(64px 30px at calc(100% - 15px) calc(100% - (var(--h) - var(--vt) - var(--w)*1.746)),transparent 20%,rgba(0,0,0,.55) 48%,#000);mask:radial-gradient(64px 30px at calc(100% - 15px) calc(100% - (var(--h) - var(--vt) - var(--w)*1.746)),transparent 20%,rgba(0,0,0,.55) 48%,#000)}
 .ask .gauge{display:none}
+/* 다시 듣기: 한 말을 끝까지 다 보여준다 */
+.read .say{max-height:calc(var(--h)*.27);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.read .all{font-size:17px;line-height:1.6;font-weight:500;text-align:left;text-wrap:wrap}
 .kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
 .kinds .b{min-height:46px;font-size:15px;padding:4px}
 .wave{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:50px;color:var(--red)}
@@ -98,6 +113,8 @@ h1:focus{outline:0}
 .plain .tabs{background:none;border-radius:0;padding:0;margin:0 0 10px;gap:22px;flex:none}.plain .tabs button{min-height:44px;font-size:17px}
 .list,.set,.bars{list-style:none;margin:0;padding:0}
 .list li{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:0 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.list .dh{display:block;border:0;padding:18px 0 6px}.list .dh:first-child{padding-top:6px}.list .dh+li{border-top-color:var(--ink)}
+.dh h2{font:700 16px/1.4 var(--ui);margin:0}
 .list small{font-size:14px;color:var(--soft)}
 .list .w{grid-column:1;font:500 17px/1.5 var(--say);text-align:left;min-height:32px;white-space:nowrap;overflow:hidden;padding:2px 0;max-width:100%}
 .list .w.see{white-space:normal;overflow-wrap:anywhere}
@@ -116,7 +133,17 @@ h1:focus{outline:0}
 .bars i{display:block;height:12px;border-radius:0 4px 4px 0;background:var(--red)}
 .bars b{font-variant-numeric:tabular-nums;text-align:right}
 .mark{margin:20px 0 0!important;padding-top:14px;border-top:1px solid var(--line);font-size:15px;color:var(--soft)}
-.mark b{display:block;font:600 18px/1.45 var(--say);color:var(--ink)}
+.mark>p{margin:0 0 10px;font-size:15px}
+.flat{filter:none;justify-items:start;margin:2px 0 10px}.flat span{justify-content:flex-start}.flat .im{max-width:none}
+.day{gap:12px}.day i{background:#9c8475}.day .now i{background:var(--ink)}.day small{grid-column:2/-1;font-size:13px;line-height:1.3;color:var(--soft);margin-top:-6px}
+.lv{display:flex;align-items:center;gap:14px;margin:0 0 14px}.lv svg{width:76px;height:76px;flex:none}
+.lv b{display:block;font:600 20px/1.35 var(--say)}.lv span{font-size:15px;color:var(--soft)}
+.hh{font:700 15px/1.4 var(--ui);margin:26px 0 8px;padding-top:16px;border-top:1px solid var(--line)}
+.hh.q{font:600 22px/1.4 var(--say);margin-bottom:2px}
+.pts{margin:0 0 12px;padding-left:19px}.pts li{padding:2px 0}
+.qt{font:500 17px/1.55 var(--say);overflow-wrap:anywhere}.qt small{display:block;font:400 14px/1.5 var(--ui);color:var(--soft)}
+.plain .sok{color:var(--soft);margin-top:18px}.sok b{display:block;font:600 19px/1.5 var(--say);color:var(--ink);text-wrap:balance}
+.mark>b{display:block;font:600 18px/1.45 var(--say);color:var(--ink)}
 .set>li{border-top:1px solid var(--line)}
 .set button,.set div{display:flex;justify-content:space-between;align-items:center;min-height:54px;width:100%;font-weight:500;text-align:left}
 .set span{color:var(--soft);font-weight:400}
@@ -129,9 +156,9 @@ h1:focus{outline:0}
 ol{margin:0 0 14px;padding-left:22px}ol li{padding:4px 0}
 .file{position:relative;overflow:hidden;display:grid}.file input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 @media (max-height:600px){.idx b{font-size:38px}.mic{width:62px;height:62px}.talk{min-height:50px}.say{font-size:18px}.pad button,.pad span{height:52px}.dots{margin:14px 0}.turn .say{font-size:23px}}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 /* 도움 전화 버튼은 글자가 꼭 보여야 한다 */
 .tel a.p,.tel a.p b,.tel a.p span{color:#fff}
 .tel a.o,.tel a.o b,.tel a.o span{color:#2b1a12}
 /* 가장 작은 아이폰: 위쪽 글자가 머리카락과 겹치므로 밝은 바탕을 깐다 */
-@media (max-height:600px){.seat:not([hidden]){background:rgba(247,241,234,.84);border-radius:12px;padding:2px 12px}.idx>div,.tabs{background:rgba(247,241,234,.84);border-radius:12px;padding:3px 10px;margin-left:-10px}.tabs{padding:0 12px}.idx{margin-top:-6px}.idx>div{padding:1px 10px;line-height:1.35}.tabs button{min-height:40px}.idx small{margin-left:6px}}
+@media (max-height:600px){#back:not([hidden]){background:rgba(247,241,234,.84);border-radius:12px;margin-left:-8px}.seat:not([hidden]){background:rgba(247,241,234,.84);border-radius:12px;padding:2px 12px}#ilabw,.tabs{background:rgba(247,241,234,.84);border-radius:12px;padding:3px 10px;margin-left:-10px}.tabs{padding:0 12px}.idx{margin-top:-6px}#ilabw{padding:1px 10px;line-height:1.35}.tabs button{min-height:40px}.idx small{margin-left:6px}}
