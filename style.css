@@ -71,6 +71,7 @@ h1:focus{outline:0}
 .mic{width:70px;height:70px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;justify-self:center;box-shadow:0 8px 16px -4px rgba(43,26,18,.6);transition:transform .25s cubic-bezier(.16,1,.3,1)}
 .mic:active{transform:scale(.94)}.mic .ic{width:30px;height:30px}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.duo.one{grid-template-columns:1fr}
 .b{min-height:50px;border-radius:14px;display:grid;place-items:center;font-weight:700;padding:6px 8px;width:100%;text-align:center}
 .p{background:var(--ink);color:#fff6ee}.o{box-shadow:inset 0 0 0 1.5px var(--ink)}.o.on{background:var(--ink);color:#fff6ee}
 .r{background:var(--red);color:#fff}
